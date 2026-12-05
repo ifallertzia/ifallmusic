@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import '../../core/services/playback_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/sidify_theme.dart';
 import '../player/full_player_page.dart';
+import '../player/music_video_surface.dart';
 import '../rooms/room_transport.dart';
 import '../widgets/sidify_widgets.dart';
 import 'sidify_routes.dart';
@@ -51,14 +51,13 @@ class SidifyRouteObserver extends NavigatorObserver {
     _sync();
   }
 
-  /// Routes the dock must never draw on: the full music player, a movie
-  /// detail page and the movie/series player.
+  /// Routes the dock must never draw on: the full music player and the
+  /// fullscreen music-video player.
   static bool _coversDock(Route<dynamic> route) {
     if (route is! PageRoute<dynamic>) return false;
     final String name = route.settings.name ?? '';
     return name == SidifyRoutes.fullPlayer ||
-        name == 'sidify/movie-detail' ||
-        name.startsWith('sidify/movie-player-');
+        name == SidifyRoutes.musicVideoFullscreen;
   }
 
   void _sync() {
@@ -68,11 +67,9 @@ class SidifyRouteObserver extends NavigatorObserver {
       return;
     }
     final Route<dynamic> top = _stack.last;
-    // The movie player pushes a second, *unnamed* route for fullscreen
-    // (media_kit's own PageRouteBuilder). Looking only at the top route made
-    // the dock believe it was on a plain page again and pop back over the
-    // video — the menu bar that "came back" on the player. A covering route
-    // anywhere in the stack keeps the dock away until it is gone.
+    // A covering route anywhere in the stack keeps the dock away until
+    // it is gone — looking only at the top route would let the dock pop
+    // back over a player pushed above another covering page.
     final bool covering = _stack.any(_coversDock) || top is PopupRoute;
     final bool over = _stack.length > 1;
     if (hidden.value != covering) hidden.value = covering;
@@ -81,10 +78,9 @@ class SidifyRouteObserver extends NavigatorObserver {
 }
 
 /// Scroll-driven chrome: scrolling down folds the tab bar into a single row —
-/// Home staying as a small round button (Search in its place on the Movies
-/// page, where the right-hand seat is already the way back to Music), the mini
-/// player sliding in beside it, and the round button keeping its seat on the
-/// right. The smallest upward nudge unfolds it back through the same path, so
+/// Home staying as a small round button on the left, the mini player sliding
+/// in beside it, and the round Search button keeping its seat on the right.
+/// The smallest upward nudge unfolds it back through the same path, so
 /// the pieces look like they are coming out of each other rather than being
 /// swapped for different widgets.
 class SidifyDockScroll {
@@ -178,7 +174,7 @@ class SidifyDock extends StatelessWidget {
     final PlaybackService playback = context.watch<PlaybackService>();
     final SidifyShellController shell = context.watch<SidifyShellController>();
     final double safe = MediaQuery.paddingOf(context).bottom;
-    final bool hasTrack = playback.hasTrack && !shell.isMoviesMode;
+    final bool hasTrack = playback.hasTrack;
 
     return ValueListenableBuilder<bool>(
       valueListenable: observer.hidden,
@@ -460,10 +456,31 @@ class _MiniPlayer extends StatelessWidget {
                 children: <Widget>[
                   GestureDetector(
                     onTap: onOpen,
-                    child: Artwork(
-                      url: track.thumbnailUrl,
-                      size: art,
-                      radius: _lerp(9, 7, f),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(_lerp(9, 7, f)),
+                      child: SizedBox(
+                        width: art,
+                        height: art,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            Artwork(
+                              url: track.thumbnailUrl,
+                              size: art,
+                              radius: 0,
+                            ),
+                            // A music video keeps playing in the cover's
+                            // place, cropped to it — the full player, when
+                            // it is up, takes the picture over.
+                            if (track.hasVideoPicture)
+                              MusicVideoSurface(
+                                videoId: track.id,
+                                fit: false,
+                                priority: 0,
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   SizedBox(width: _lerp(10, 7, f)),
@@ -673,9 +690,7 @@ class _TabPill extends StatelessWidget {
   List<(SidifyTab, String, IconData)> get _tabs => <(SidifyTab, String, IconData)>[
         (SidifyTab.home, 'Home', Icons.home_rounded),
         (SidifyTab.explore, 'Explore', Icons.explore_rounded),
-        (SidifyTab.library, 'Library', shell.isMoviesMode ? Icons.video_library_rounded : Icons.library_music_rounded),
-        if (shell.isMoviesMode)
-          (SidifyTab.downloads, 'Downloads', Icons.download_rounded),
+        (SidifyTab.library, 'Library', Icons.library_music_rounded),
       ];
 
   /// The selected destination: a soft translucent pane, a shade brighter
@@ -691,15 +706,6 @@ class _TabPill extends StatelessWidget {
         ],
       );
 
-  /// Movies gives the folded bar's left seat to Search instead of Home.
-  ///
-  /// Scrolling down a long grid of posters is the gesture that says "I am
-  /// looking for something", and in Movies the right-hand seat is already
-  /// taken by the way back to Music — so there is nowhere else for search to
-  /// live. Unfolded (scrolled back up) the cell is Home again, exactly as it
-  /// is in Music: the swap is a property of the fold, not of the page.
-  bool get _leftSeatIsSearch => shell.isMoviesMode && fold >= 0.5;
-
   void _go(SidifyTab tab) {
     // Tapping a tab from a pushed page lands on that tab's root.
     if (observer.pushed.value) {
@@ -711,18 +717,6 @@ class _TabPill extends StatelessWidget {
       SidifyDockScroll.barHidden.value = false;
     }
     shell.select(tab);
-  }
-
-  /// Opens the movie search with its field focused — the same thing the
-  /// right-hand Search button does in Music.
-  void _goSearch() {
-    if (observer.pushed.value) {
-      navigatorKey.currentState?.popUntil((Route<dynamic> r) => r.isFirst);
-    }
-    if (SidifyDockScroll.barHidden.value) {
-      SidifyDockScroll.barHidden.value = false;
-    }
-    shell.goSearch();
   }
 
   @override
@@ -754,11 +748,8 @@ class _TabPill extends StatelessWidget {
   }
 
   Widget _cellWidget(SidifyTokens t, int index, double w) {
-    final (SidifyTab tab, String homeLabel, IconData homeIcon) = _tabs[index];
-    final bool searchSeat = index == 0 && _leftSeatIsSearch;
-    final String label = searchSeat ? 'Search' : homeLabel;
-    final IconData icon = searchSeat ? Icons.search_rounded : homeIcon;
-    final bool selected = !searchSeat && shell.tab == tab;
+    final (SidifyTab tab, String label, IconData icon) = _tabs[index];
+    final bool selected = shell.tab == tab;
     // The cell's *window* shrinks; its content keeps its own size and is
     // clipped, which is what makes the row fold instead of squelching.
     final double contentW = math.max(w, _cell);
@@ -766,7 +757,7 @@ class _TabPill extends StatelessWidget {
       width: w,
       height: _cell,
       child: GestureDetector(
-        onTap: searchSeat ? _goSearch : () => _go(tab),
+        onTap: () => _go(tab),
         behavior: HitTestBehavior.opaque,
         child: ClipRect(
           child: OverflowBox(
@@ -832,13 +823,9 @@ class _TabPill extends StatelessWidget {
   }
 }
 
-/// The round glass button at the right end of the row.
-///
-/// In Music it is Search. In Movies the search entry lives in the movies
-/// header itself, so the same seat becomes the way back to the music UI — a
-/// music note that switches the shell to Music and opens Sidify. It sits at
-/// the right end of the row in both states, so folding the bar costs it
-/// nothing but a seat change.
+/// The round glass Search button at the right end of the row. It sits at
+/// the right end in both the folded and unfolded states, so folding the
+/// bar costs it nothing but a seat change.
 class _SearchButton extends StatelessWidget {
   const _SearchButton({
     required this.shell,
@@ -862,30 +849,17 @@ class _SearchButton extends StatelessWidget {
     shell.goSearch();
   }
 
-  void _goMusic() {
-    if (observer.pushed.value) {
-      navigatorKey.currentState?.popUntil((Route<dynamic> r) => r.isFirst);
-    }
-    if (SidifyDockScroll.barHidden.value) {
-      SidifyDockScroll.barHidden.value = false;
-    }
-    // Movies has no Search button of its own: tapping the note hands the
-    // shell back to Music, which is the Sidify UI.
-    unawaited(shell.switchMode());
-  }
-
   @override
   Widget build(BuildContext context) {
     final SidifyTokens t = context.sidify;
-    final bool movies = shell.isMoviesMode;
-    final bool selected = !movies && shell.tab == SidifyTab.search;
+    final bool selected = shell.tab == SidifyTab.search;
     return GlassBox(
       bar: true,
       radius: 999,
       sheen: sheen,
       padding: const EdgeInsets.all(_glassPad),
       child: GestureDetector(
-        onTap: movies ? _goMusic : _goSearch,
+        onTap: _goSearch,
         behavior: HitTestBehavior.opaque,
         child: Container(
           width: _cell,
@@ -895,7 +869,7 @@ class _SearchButton extends StatelessWidget {
             gradient: selected ? _TabPill._selection(t) : null,
           ),
           child: Icon(
-            movies ? Icons.music_note_rounded : Icons.search_rounded,
+            Icons.search_rounded,
             size: 22,
             color: selected ? t.text : t.text.withValues(alpha: 0.72),
           ),

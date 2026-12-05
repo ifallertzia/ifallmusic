@@ -11,6 +11,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../../config/branding.dart';
 import '../models/nerd_stats.dart';
+import '../models/resolved_video_stream.dart';
 import '../models/song.dart';
 import '../utils/playback_errors.dart';
 import 'playback_error_reporter.dart';
@@ -135,6 +136,14 @@ class PlaybackService extends ChangeNotifier {
 
   /// Stream URLs resolved ahead of time for the next track (gapless).
   final Map<String, ({String url, DateTime at})> _prewarmed = {};
+
+  /// Resolved video-only URLs for the music-video picture, keyed by
+  /// video + the height cap they were asked at. One hour: a googlevideo
+  /// URL lives about six, and the picture must never be handed a stale one.
+  final Map<String, ({ResolvedVideoStream stream, DateTime at})>
+      _videoResolveCache = {};
+  final Map<String, Future<ResolvedVideoStream>> _videoResolveInflight =
+      <String, Future<ResolvedVideoStream>>{};
 
   /// Resolved googlevideo URLs are short-lived; keep them well below expiry and
   /// coalesce simultaneous playback/download/prewarm requests per video.
@@ -870,6 +879,118 @@ class PlaybackService extends ChangeNotifier {
   Future<String> resolveDownloadStreamUrl(VideoId videoId) =>
       _resolvePlayableStreamUrl(videoId, preferDownload: true);
 
+  /// Resolves a song's video-only stream for the music-video picture — the
+  /// silent second player BitChord runs beside the audio. [maxHeight] is
+  /// the held/auto cap (1080 on Wi-Fi, 480 on mobile data, or the picked
+  /// height); the best rendition at or under it wins, probing each URL
+  /// exactly like audio streams are probed.
+  Future<ResolvedVideoStream> resolveVideoStream(
+    VideoId videoId, {
+    int? maxHeight,
+  }) {
+    final String key = '${videoId.value}:${maxHeight ?? 0}';
+    final cached = _videoResolveCache[key];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(hours: 1)) {
+      return Future<ResolvedVideoStream>.value(cached.stream);
+    }
+    final Future<ResolvedVideoStream>? inflight = _videoResolveInflight[key];
+    if (inflight != null) return inflight;
+
+    final Future<ResolvedVideoStream> operation =
+        _resolveVideoFresh(videoId, maxHeight: maxHeight).then(
+      (ResolvedVideoStream stream) {
+        _videoResolveCache[key] = (stream: stream, at: DateTime.now());
+        return stream;
+      },
+    );
+    _videoResolveInflight[key] = operation;
+    return operation.whenComplete(() {
+      if (identical(_videoResolveInflight[key], operation)) {
+        _videoResolveInflight.remove(key);
+      }
+    });
+  }
+
+  Future<ResolvedVideoStream> _resolveVideoFresh(
+    VideoId videoId, {
+    int? maxHeight,
+  }) async {
+    try {
+      final InnertubeResolvedStream stream = await _innertube
+          .resolveVideo(videoId, maxHeight: maxHeight)
+          .timeout(_innertubeBudget);
+      List<int> heights = const <int>[];
+      try {
+        heights = await _innertube
+            .videoHeights(videoId)
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {
+        // The ladder is a courtesy for the quality sheet; the stream
+        // itself is already in hand.
+      }
+      return ResolvedVideoStream(
+        url: stream.url,
+        width: stream.width,
+        height: stream.height,
+        heights: heights.isEmpty
+            ? <int>[stream.height]
+            : <int>{stream.height, ...heights}.toList()
+              ..sort((int a, int b) => b.compareTo(a)),
+      );
+    } catch (error) {
+      debugPrint('[video-resolver] Innertube failed: $error');
+    }
+
+    final DateTime deadline =
+        DateTime.now().add(const Duration(seconds: 10));
+    for (final (String name, YoutubeApiClient client) in _streamClients) {
+      if (DateTime.now().isAfter(deadline)) break;
+      try {
+        final StreamManifest manifest = await _youtube.client.videos.streams
+            .getManifest(videoId, ytClients: [client])
+            .timeout(const Duration(seconds: 5));
+        final List<VideoOnlyStreamInfo> videos = manifest.videoOnly
+            .where((VideoOnlyStreamInfo v) =>
+                v.videoResolution.height > 0 && v.videoResolution.width > 0)
+            .toList();
+        if (videos.isEmpty) continue;
+        final List<int> heights = <int>{
+          for (final VideoOnlyStreamInfo v in videos) v.videoResolution.height,
+        }.toList()
+          ..sort((int a, int b) => b.compareTo(a));
+        videos.sort((VideoOnlyStreamInfo a, VideoOnlyStreamInfo b) {
+          final int ah = a.videoResolution.height;
+          final int bh = b.videoResolution.height;
+          if (maxHeight != null && maxHeight > 0) {
+            final bool aIn = ah <= maxHeight;
+            final bool bIn = bh <= maxHeight;
+            if (aIn != bIn) return aIn ? -1 : 1;
+            if (aIn) return bh.compareTo(ah);
+            return ah.compareTo(bh);
+          }
+          return bh.compareTo(ah);
+        });
+        final StreamInfo? playable =
+            await _firstPlayable(videos, deadline);
+        if (playable is VideoOnlyStreamInfo) {
+          debugPrint('[$name] video itag ${playable.tag} '
+              '(${playable.videoResolution.width}x'
+              '${playable.videoResolution.height})');
+          return ResolvedVideoStream(
+            url: playable.url,
+            width: playable.videoResolution.width,
+            height: playable.videoResolution.height,
+            heights: heights,
+          );
+        }
+      } catch (e) {
+        debugPrint('[$name] video manifest failed: $e');
+      }
+    }
+    throw StateError('No playable video stream found for ${videoId.value}');
+  }
+
   Future<String> _resolvePlayableStreamUrl(
     VideoId videoId, {
     required bool preferDownload,
@@ -900,6 +1021,8 @@ class PlaybackService extends ChangeNotifier {
     _resolveCache.remove('$videoId:play');
     _resolveCache.remove('$videoId:download');
     _prewarmed.remove(videoId);
+    _videoResolveCache.removeWhere(
+        (String key, _) => key.startsWith('$videoId:'));
   }
 
   // Resolution budgets. `_startSong` wraps the whole resolve in a 35s cap;

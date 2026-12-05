@@ -199,14 +199,7 @@ class _SearchPageState extends State<SearchPage> {
       bottom: false,
       child: Column(
         children: <Widget>[
-          PageTitle(
-            'Search',
-            trailing: IconButton(
-              tooltip: 'Switch to movies',
-              onPressed: () => context.read<SidifyShellController>().switchMode(),
-              icon: Icon(Icons.movie_creation_outlined, color: t.text),
-            ),
-          ),
+          const PageTitle('Search'),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Container(

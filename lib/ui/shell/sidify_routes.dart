@@ -13,6 +13,8 @@ import '../player/full_player_page.dart';
 /// is the one route that covers it.
 abstract final class SidifyRoutes {
   static const String fullPlayer = 'sidify/full-player';
+  static const String musicVideoFullscreen =
+      'sidify/music-video-fullscreen';
   static const String album = 'sidify/album';
   static const String artist = 'sidify/artist';
   static const String playlist = 'sidify/playlist';

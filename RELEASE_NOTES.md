@@ -1,3 +1,28 @@
+# Sidify 2.13.0
+
+## Music videos on songs — and Movies is gone
+
+- **Songs can show their video now.** When a song is a music video, its
+  picture plays where the sleeve used to be — in the mini player, in the
+  full player at 16:9, and across the whole screen sideways from the
+  fullscreen button. The picture is a second, silent player held to the
+  audio clock (the way BitChord does it): the song's sound, cache, EQ and
+  crossfade are untouched, and no video data is spent while the screen is
+  off or the player is closed.
+- **Video quality, your pick.** The box in the video's corner names what
+  is playing (HD, FullHD, 4K…) and opens the quality list: Auto — 1080p
+  on Wi-Fi, 480p on mobile data — or any height the video offers, held
+  from then on. "Audio only" switches a video back to its artwork.
+- **The look follows BitChord.** The type scale is set one cut lighter
+  with Apple Music's spacing, the colour scheme is monochrome (white in
+  dark mode, black in light — the red is reserved for the brand and
+  now-playing), and the frosted glass bars sit a touch denser.
+- **Movies & Series has been removed entirely** — the mode chooser, the
+  catalogs, downloads, library and the movie player are all gone, along
+  with the bundled libmpv video libraries only it used. The app opens
+  straight onto the music tabs and is noticeably lighter for it. Song
+  downloads, your library and settings are unaffected.
+
 # Sidify 2.12.0
 
 ## Movies — a new player, and the catalog cleaned up

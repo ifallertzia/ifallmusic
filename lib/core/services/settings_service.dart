@@ -88,12 +88,13 @@ class SettingsService extends ChangeNotifier {
   static const String kRotateSeconds = 'saxify.rotate_seconds';
   static const String kQualityWifi = 'saxify.quality_wifi';
   static const String kQualityMobile = 'saxify.quality_mobile';
+  static const String kMusicVideoQuality = 'saxify.music_video_quality.v1';
+  static const String kMusicVideosEnabled = 'saxify.music_videos_enabled.v1';
   static const String kGapless = 'saxify.gapless';
   static const String kAutoplay = 'saxify.autoplay';
   static const String kRememberPosition = 'saxify.remember_position';
   static const String kPlaybackSpeed = 'saxify.playback_speed';
   static const String kExplicitFilter = 'saxify.explicit_filter';
-  static const String kAdultContentUnlocked = 'movies.adult_content_unlocked.v1';
   static const String kLastPositions = 'saxify.last_positions';
   static const String kCustomAccentPrimary = 'saxify.custom_accent_primary';
   static const String kCustomAccentSecondary = 'saxify.custom_accent_secondary';
@@ -242,6 +243,29 @@ class SettingsService extends ChangeNotifier {
     };
   }
 
+  /// The held music-video height (e.g. 720), or null for Auto — the
+  /// picture then opens at the top of the ladder the connection allows
+  /// (1080 on Wi-Fi, 480 on mobile data), exactly like BitChord.
+  int? get musicVideoQuality {
+    final int? held = _prefs.getInt(kMusicVideoQuality);
+    return (held == null || held <= 0) ? null : held;
+  }
+
+  Future<void> setMusicVideoQuality(int? height) {
+    final Future<bool> saved = (height == null || height <= 0)
+        ? _prefs.remove(kMusicVideoQuality)
+        : _prefs.setInt(kMusicVideoQuality, height);
+    return saved.then((_) => notifyListeners());
+  }
+
+  /// Master switch for showing a song's video picture at all. Off keeps
+  /// every surface on the still artwork and never resolves a video stream.
+  bool get musicVideosEnabled =>
+      _prefs.getBool(kMusicVideosEnabled) ?? true;
+  Future<void> setMusicVideosEnabled(bool v) => _prefs
+      .setBool(kMusicVideosEnabled, v)
+      .then((_) => notifyListeners());
+
   bool get gapless => _prefs.getBool(kGapless) ?? true;
   Future<void> setGapless(bool v) =>
       _prefs.setBool(kGapless, v).then((_) => notifyListeners());
@@ -300,14 +324,6 @@ class SettingsService extends ChangeNotifier {
   bool get explicitFilter => _prefs.getBool(kExplicitFilter) ?? false;
   Future<void> setExplicitFilter(bool v) =>
       _prefs.setBool(kExplicitFilter, v).then((_) => notifyListeners());
-
-  /// Adult catalog results stay hidden until a user unlocks them in Movies
-  /// Settings. Only the unlock state is saved; the entered passphrase is not.
-  bool get adultContentUnlocked =>
-      _prefs.getBool(kAdultContentUnlocked) ?? false;
-  Future<void> setAdultContentUnlocked(bool unlocked) => _prefs
-      .setBool(kAdultContentUnlocked, unlocked)
-      .then((_) => notifyListeners());
 
   // --------------------------------------------------- appearance / display
   /// `system` follows the phone, `light` and `dark` pin it.

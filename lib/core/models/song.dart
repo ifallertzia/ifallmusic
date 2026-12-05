@@ -37,6 +37,25 @@ class Song {
   QualityTier get quality =>
       _quality ?? classifyQuality(musicVideoType, artist);
   String get videoId => id;
+
+  /// Whether this row carries a moving picture worth showing over the audio
+  /// — BitChord's `song.isVideo`. YouTube Music tags its rows with a
+  /// `musicVideoType`: `MUSIC_VIDEO_TYPE_ATV` is the audio track (a still
+  /// cover, no picture), while the OMV / official-source types are the
+  /// video itself. Podcast episodes never show a picture. Rows parsed
+  /// without a type (plain YouTube results) fall back to the thumbnail:
+  /// a `ytimg.com/vi/...` 16:9 still is a video's poster, where a square
+  /// `googleusercontent` crop is a catalogue sleeve.
+  bool get hasVideoPicture {
+    if (source == TrackSource.localDevice) return false;
+    final String? type = musicVideoType;
+    if (type != null && type.isNotEmpty) {
+      if (type == 'MUSIC_VIDEO_TYPE_ATV') return false;
+      if (type == 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE') return false;
+      return true;
+    }
+    return thumbnailUrl.contains('ytimg.com/vi/');
+  }
   String get artworkUrl => thumbnailUrl;
   int get durationSecs => duration?.inSeconds ?? 0;
 

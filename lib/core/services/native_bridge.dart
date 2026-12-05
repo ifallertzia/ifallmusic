@@ -182,21 +182,6 @@ class NativeBridge {
     }
   }
 
-  static Future<List<LocalVideoFile>> listLocalVideo() async {
-    if (kIsWeb || !Platform.isAndroid) return <LocalVideoFile>[];
-    try {
-      final Object? raw = await _channel.invokeMethod<Object>('listLocalVideo');
-      if (raw is! List) return <LocalVideoFile>[];
-      return raw
-          .whereType<Map>()
-          .map((Map item) => LocalVideoFile.fromMap(item.cast<Object?, Object?>()))
-          .toList();
-    } catch (e) {
-      debugPrint('[IfallMusic][MediaStore] listLocalVideo failed: $e');
-      return <LocalVideoFile>[];
-    }
-  }
-
   static Future<void> shareFile({
     required String path,
     required String mime,
@@ -253,9 +238,6 @@ class NativeBridge {
     _channel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'onDeepLink' && call.arguments is String) {
         _deepLinkHandler?.call(call.arguments as String);
-      } else if (call.method == 'onPipChanged') {
-        pipMode.value = call.arguments == true;
-      }
     });
   }
 
@@ -263,65 +245,6 @@ class NativeBridge {
   static void onDeepLink(void Function(String link) handler) {
     _deepLinkHandler = handler;
     _ensureCallHandler();
-  }
-
-  // ---- Movie player: picture-in-picture and the system Cast screen ---------
-
-  /// True while the app is shown as a floating picture-in-picture window.
-  static final ValueNotifier<bool> pipMode = ValueNotifier<bool>(false);
-
-  /// Whether this device can show the player as a floating window.
-  static Future<bool> pictureInPictureSupported() async {
-    if (kIsWeb || !Platform.isAndroid) return false;
-    try {
-      return await _channel.invokeMethod<bool>('pipSupported') == true;
-    } catch (e) {
-      debugPrint('[IfallMusic][PiP] pipSupported failed: $e');
-      return false;
-    }
-  }
-
-  /// Shrinks the app into a floating window shaped [width]:[height]. Returns
-  /// false when the device or the user's settings do not allow it.
-  static Future<bool> enterPictureInPicture({
-    int width = 16,
-    int height = 9,
-  }) async {
-    if (kIsWeb || !Platform.isAndroid) return false;
-    _ensureCallHandler();
-    try {
-      final bool entered = await _channel.invokeMethod<bool>(
-            'enterPip',
-            <String, Object>{'width': width, 'height': height},
-          ) ==
-          true;
-      if (entered) pipMode.value = true;
-      return entered;
-    } catch (e) {
-      debugPrint('[IfallMusic][PiP] enterPip failed: $e');
-      return false;
-    }
-  }
-
-  /// Re-reads the picture-in-picture state from Android (used when the
-  /// player comes back to the foreground).
-  static Future<void> refreshPictureInPictureState() async {
-    if (kIsWeb || !Platform.isAndroid) return;
-    try {
-      pipMode.value = await _channel.invokeMethod<bool>('inPip') == true;
-    } catch (_) {}
-  }
-
-  /// Opens Android's "Cast" screen, where the phone's display is mirrored to
-  /// a TV. Returns false when the device has no such screen.
-  static Future<bool> openCastSettings() async {
-    if (kIsWeb || !Platform.isAndroid) return false;
-    try {
-      return await _channel.invokeMethod<bool>('openCastSettings') == true;
-    } catch (e) {
-      debugPrint('[IfallMusic][Cast] openCastSettings failed: $e');
-      return false;
-    }
   }
 
   static Future<void> openContent(String uri, String mime) async {
@@ -467,45 +390,6 @@ class LocalAudioFile {
     if (value is num) return value.round();
     return int.tryParse(value?.toString() ?? '') ?? 0;
   }
-}
-
-class LocalVideoFile {
-  const LocalVideoFile({
-    required this.id,
-    required this.title,
-    required this.path,
-    required this.durationMs,
-    required this.size,
-    required this.dateAdded,
-    required this.mimeType,
-    required this.width,
-    required this.height,
-  });
-
-  final int id;
-  final String title;
-
-  /// Direct filesystem path (MediaStore `DATA`). The video player can only
-  /// open real paths, not `content://` URIs, so playback needs this value.
-  final String path;
-  final int durationMs;
-  final int size;
-  final int dateAdded;
-  final String mimeType;
-  final int width;
-  final int height;
-
-  factory LocalVideoFile.fromMap(Map<Object?, Object?> raw) => LocalVideoFile(
-        id: LocalAudioFile._int(raw['id']),
-        title: raw['title']?.toString() ?? '',
-        path: raw['path']?.toString() ?? '',
-        durationMs: LocalAudioFile._int(raw['durationMs']),
-        size: LocalAudioFile._int(raw['size']),
-        dateAdded: LocalAudioFile._int(raw['dateAdded']),
-        mimeType: raw['mimeType']?.toString() ?? '',
-        width: LocalAudioFile._int(raw['width']),
-        height: LocalAudioFile._int(raw['height']),
-      );
 }
 
 class BootSnapshot {
