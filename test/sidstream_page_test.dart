@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:ifallmusic/config/sidstream.dart';
 import 'package:ifallmusic/core/services/sidstream_download_service.dart';
 import 'package:ifallmusic/core/theme/sidify_theme.dart';
@@ -11,6 +13,11 @@ import 'package:ifallmusic/ui/movies/sidstream_page.dart';
 /// and then waits on [gate], so a test decides when (and how) the download
 /// ends.
 class _FakeDownloader extends SidStreamDownloadService {
+  _FakeDownloader()
+      : super(
+          client: MockClient((http.Request _) async => http.Response('', 200)),
+        );
+
   final Completer<String> gate = Completer<String>();
   int downloads = 0;
   int installs = 0;
@@ -44,6 +51,12 @@ void main() {
   group('SidStream page', () {
     testWidgets('says where movies went, shows the screens, offers a download',
         (WidgetTester tester) async {
+      // A tall window, so the list builds all three (tall) screenshots
+      // instead of only the ones that fit a phone viewport.
+      tester.view.physicalSize = const Size(1200, 4200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(_app(_FakeDownloader()));
       await tester.pump();
 
