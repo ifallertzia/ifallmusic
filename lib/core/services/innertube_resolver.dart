@@ -30,6 +30,8 @@ class InnertubeResolvedStream {
     required this.clientName,
     this.contentLength,
     this.audioOnly = true,
+    this.width = 0,
+    this.height = 0,
   });
 
   final Uri url;
@@ -39,6 +41,10 @@ class InnertubeResolvedStream {
   final String clientName;
   final int? contentLength;
   final bool audioOnly;
+
+  /// Picture size for video formats (0 on audio formats).
+  final int width;
+  final int height;
 }
 
 /// Outcome of the HEAD probe that pre-validates a stream URL.
@@ -453,6 +459,134 @@ class InnertubeResolver {
     return <InnertubeResolvedStream>[...audio, ...muxed];
   }
 
+  /// The video-only adaptive formats, largest picture first. These are
+  /// the music-video picture's ladder: silent, decoded by the second
+  /// player while the audio engine keeps the clock (BitChord's
+  /// `MusicVideoEngine` asks InnerTubeX for exactly this list).
+  List<InnertubeResolvedStream> _videoFormats(
+    Map<String, dynamic> json,
+    String clientName,
+  ) {
+    final Object? streaming = json['streamingData'];
+    if (streaming is! Map) return <InnertubeResolvedStream>[];
+    final List<InnertubeResolvedStream> videos = _readFormats(
+      streaming['adaptiveFormats'],
+      clientName,
+      audioOnlyOnly: false,
+    ).where((InnertubeResolvedStream s) =>
+        !s.audioOnly && s.height > 0 && s.width > 0).toList();
+    videos.sort((InnertubeResolvedStream a, InnertubeResolvedStream b) {
+      final int byHeight = b.height.compareTo(a.height);
+      return byHeight != 0 ? byHeight : b.bitrate.compareTo(a.bitrate);
+    });
+    return videos;
+  }
+
+  /// Every video height [videoId] offers, largest first, from the first
+  /// client that answers with a picture. Empty when no client has one.
+  Future<List<int>> videoHeights(VideoId videoId) async {
+    for (final _InnertubeClient client in _clients) {
+      try {
+        final ({Map<String, dynamic> json, String? headerVisitor}) result =
+            await _post(client, videoId, poToken: null);
+        if (_statusOf(result.json) != 'OK') continue;
+        final List<int> heights = <int>{
+          for (final InnertubeResolvedStream s
+              in _videoFormats(result.json, client.clientName))
+            s.height,
+        }.toList()
+          ..sort((int a, int b) => b.compareTo(a));
+        if (heights.isNotEmpty) return heights;
+      } catch (_) {
+        // Next client — the ladder is a courtesy, never a blocker.
+      }
+    }
+    return const <int>[];
+  }
+
+  /// Resolves the best video-only stream at or under [maxHeight] (the
+  /// lowest one above it when the video offers nothing that small),
+  /// probing each URL the same way audio streams are probed.
+  Future<InnertubeResolvedStream> resolveVideo(
+    VideoId videoId, {
+    int? maxHeight,
+    bool validate = true,
+    Set<String> skipClients = const <String>{},
+  }) async {
+    final List<String> failures = <String>[];
+    for (final _InnertubeClient client in _clients) {
+      if (skipClients.contains(client.clientName)) continue;
+      try {
+        final String? poToken = await _poTokenResolver.get(videoId.value);
+        ({Map<String, dynamic> json, String? headerVisitor}) result =
+            await _post(client, videoId, poToken: poToken);
+        Map<String, dynamic> json = result.json;
+        String status = _statusOf(json);
+
+        if (status == 'LOGIN_REQUIRED') {
+          final String? visitorData =
+              _visitorDataOf(json, result.headerVisitor);
+          if (visitorData != null && visitorData.isNotEmpty) {
+            result = await _post(
+              client,
+              videoId,
+              poToken: poToken,
+              visitorData: visitorData,
+            );
+            json = result.json;
+            status = _statusOf(json);
+          }
+        }
+
+        if (status != 'OK') {
+          failures.add('${client.clientName}=$status');
+          continue;
+        }
+
+        final List<InnertubeResolvedStream> videos =
+            _videoFormats(json, client.clientName);
+        if (videos.isEmpty) {
+          failures.add('${client.clientName}=OK-no-video-format');
+          continue;
+        }
+        // Highest rendition at or under the cap first, then the cheapest
+        // one above it — nothing is dropped, probing can still climb.
+        final List<InnertubeResolvedStream> ordered =
+            List<InnertubeResolvedStream>.of(videos);
+        if (maxHeight != null && maxHeight > 0) {
+          ordered.sort((InnertubeResolvedStream a, InnertubeResolvedStream b) {
+            final bool aIn = a.height <= maxHeight;
+            final bool bIn = b.height <= maxHeight;
+            if (aIn != bIn) return aIn ? -1 : 1;
+            return aIn
+                ? b.height.compareTo(a.height)
+                : a.height.compareTo(b.height);
+          });
+        }
+        int probed = 0;
+        for (final InnertubeResolvedStream stream in ordered) {
+          if (_blacklistedItags.contains(stream.itag)) continue;
+          if (!validate) return stream;
+          if (probed >= _maxProbesPerClient) break;
+          probed++;
+          final _ProbeOutcome outcome = await _probe(stream.url, stream.itag);
+          if (outcome == _ProbeOutcome.rejected) continue;
+          return stream;
+        }
+        failures.add('${client.clientName}=video-urls-rejected');
+      } catch (e) {
+        final String detail = e.toString();
+        failures.add(
+          '${client.clientName}=${detail.length > 200 ? '${detail.substring(0, 200)}…' : detail}',
+        );
+        debugPrint('[innertube-video:${client.clientName}] failed: $e');
+      }
+    }
+    throw StateError(
+      'Innertube could not resolve a video stream: ${failures.join(' | ')}',
+    );
+  }
+
   List<InnertubeResolvedStream> _readFormats(
     Object? raw,
     String clientName, {
@@ -488,6 +622,8 @@ class InnertubeResolver {
         clientName: clientName,
         contentLength: _asNullableInt(map['contentLength']),
         audioOnly: audioOnly,
+        width: _asInt(map['width']),
+        height: _asInt(map['height']),
       ));
     }
     return out;

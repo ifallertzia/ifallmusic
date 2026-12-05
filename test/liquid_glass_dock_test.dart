@@ -413,7 +413,7 @@ void main() {
     );
   });
 
-  testWidgets('the dock stays away while a movie player route is open',
+  testWidgets('the dock stays away while the music-video fullscreen route is open',
       (WidgetTester tester) async {
     await pumpDock(tester);
     final NavigatorState nav =
@@ -422,15 +422,15 @@ void main() {
     nav.push(
       MaterialPageRoute<void>(
         builder: (_) => const Scaffold(body: ColoredBox(color: Colors.black)),
-        settings: const RouteSettings(name: 'sidify/movie-player-online'),
+        settings: const RouteSettings(name: 'sidify/music-video-fullscreen'),
       ),
     );
     await settle(tester);
     expect(find.text('Home'), findsNothing);
 
-    // media_kit enters fullscreen by pushing a second route with *no* name.
-    // The dock must not mistake that for a normal page and pop back over the
-    // video — the bug where the menu bar reappeared on the player.
+    // A second (unnamed) route pushed over the covering one must not make
+    // the dock mistake it for a normal page and pop back over the video —
+    // the bug where the menu bar reappeared on the player.
     nav.push(
       MaterialPageRoute<void>(
         builder: (_) => const Scaffold(body: ColoredBox(color: Colors.black)),
@@ -449,55 +449,44 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
   });
 
-  testWidgets('in Movies the right-hand button is Music, not Search',
-      (WidgetTester tester) async {
+  testWidgets('the right-hand button is always Search', (
+      WidgetTester tester) async {
     final _Dock dock = await pumpDock(tester);
-    await dock.shell.chooseMode(movies: true);
-    await settle(tester);
 
-    expect(find.byIcon(Icons.search_rounded), findsNothing);
-    expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.music_note_rounded));
-    await settle(tester);
-
-    expect(dock.shell.isMoviesMode, isFalse);
+    // (The artwork placeholder is also a music-note icon, so the search
+    // seat is proven by tapping it, below — not by icon absence.)
     expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.search_rounded));
+    await settle(tester);
+
+    expect(dock.shell.tab, SidifyTab.search);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('in Movies the folded bar hands Home\'s seat to Search',
+  testWidgets('the folded bar keeps Home on the left and Search on the right',
       (WidgetTester tester) async {
-    final _Dock dock = await pumpDock(tester);
-    await dock.shell.chooseMode(movies: true);
-    await settle(tester);
+    await pumpDock(tester);
 
-    // At the top of the page: Home on the left, the way back to Music on the
-    // right, and no search seat anywhere — Movies searches from its own header.
+    // At the top of the page: Home on the left, Search on the right.
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.search_rounded), findsNothing);
+    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
 
-    // Scrolling down folds the bar, and in Movies the button that survives on
-    // the left is Search, not Home. The right-hand seat is left alone.
+    // Scrolling down folds the bar: Home survives alone on the left, and
+    // the right-hand seat keeps its job.
     SidifyDockScroll.barHidden.value = true;
     await settle(tester);
-    expect(find.byIcon(Icons.home_rounded), findsNothing);
-    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.music_note_rounded), findsOneWidget,
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.search_rounded), findsOneWidget,
         reason: 'the right button keeps its job while folded');
 
-    // Tapping it opens the search box and brings the bar back.
+    // Tapping Search opens the search tab and brings the bar back.
     await tester.tap(find.byIcon(Icons.search_rounded));
     await settle(tester);
-    expect(dock.shell.tab, SidifyTab.search);
-    expect(dock.shell.searchMode, SearchMode.movies);
     expect(SidifyDockScroll.barHidden.value, isFalse);
 
-    // Scrolled back up, the seat is Home again — the swap belongs to the fold,
-    // not to the page.
-    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.search_rounded), findsNothing);
+    // Scrolled back up, the full bar is Home · Explore · Library again.
+    expect(find.text('Explore'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

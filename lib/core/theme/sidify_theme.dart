@@ -73,8 +73,8 @@ class SidifyTokens extends ThemeExtension<SidifyTokens> {
     surface: Color(0xFF0D0D0F),
     raised: Color(0xFF1C1C1E),
     raised2: Color(0xFF2C2C2E),
-    glass: Color(0xBD18181B),
-    bar: Color(0xB824242A),
+    glass: Color(0xC418181B),
+    bar: Color(0xC424242A),
     edge: Color(0x1AFFFFFF),
     divider: Color(0xFF2C2C2E),
     hairline: Color(0x14FFFFFF),
@@ -99,8 +99,8 @@ class SidifyTokens extends ThemeExtension<SidifyTokens> {
     surface: Color(0xFFF7F7F9),
     raised: Color(0xFFF2F2F7),
     raised2: Color(0xFFE5E5EA),
-    glass: Color(0xCCF6F6F8),
-    bar: Color(0xD1FAFAFC),
+    glass: Color(0xD9F6F6F8),
+    bar: Color(0xE0FAFAFC),
     edge: Color(0x17000000),
     divider: Color(0xFFE5E5EA),
     hairline: Color(0x14000000),
@@ -214,40 +214,42 @@ extension SidifyContext on BuildContext {
   SidifyTokens get sidify => SidifyTokens.of(this);
 }
 
-/// The Sidify type scale (from the web utilities):
-/// display 34/800, headline 30/800, section 22/700, title 20/700,
-/// titleM 16/600, body 16, bodyS 14, label 12/600, caption 11/600,
-/// eyebrow 11/700 uppercase.
+/// The Sidify type scale, set the way BitChord sets its type (measured
+/// off Apple Music's own screens): every weight one cut lighter than it
+/// asks for — titles Semibold where they asked for Bold, metadata Medium
+/// where they asked for Semibold — and letter spacing that opens up at
+/// small sizes (+0.25…0.3) and closes to just under nothing at display
+/// sizes. A weight here names the step in the scale, not the cut drawn.
 abstract final class SidifyText {
   static TextStyle display(Color c) => TextStyle(
         fontSize: 34,
         height: 1.12,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.8,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
         color: c,
       );
 
   static TextStyle headline(Color c) => TextStyle(
         fontSize: 30,
         height: 1.12,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.7,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
         color: c,
       );
 
   static TextStyle section(Color c) => TextStyle(
         fontSize: 22,
         height: 1.2,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.4,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.25,
         color: c,
       );
 
   static TextStyle title(Color c) => TextStyle(
         fontSize: 20,
         height: 1.25,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
         color: c,
       );
 
@@ -255,20 +257,29 @@ abstract final class SidifyText {
         fontSize: 16,
         height: 1.3,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
+        letterSpacing: 0.05,
         color: c,
       );
 
-  static TextStyle body(Color c) =>
-      TextStyle(fontSize: 16, height: 1.4, color: c);
+  static TextStyle body(Color c) => TextStyle(
+        fontSize: 16,
+        height: 1.4,
+        letterSpacing: 0.2,
+        color: c,
+      );
 
-  static TextStyle bodyS(Color c) =>
-      TextStyle(fontSize: 14, height: 1.4, color: c);
+  static TextStyle bodyS(Color c) => TextStyle(
+        fontSize: 14,
+        height: 1.4,
+        letterSpacing: 0.3,
+        color: c,
+      );
 
   static TextStyle label(Color c) => TextStyle(
         fontSize: 12,
         height: 1.3,
         fontWeight: FontWeight.w600,
+        letterSpacing: 0.25,
         color: c,
       );
 
@@ -276,15 +287,15 @@ abstract final class SidifyText {
         fontSize: 11,
         height: 1.3,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.02,
+        letterSpacing: 0.3,
         color: c,
       );
 
   static TextStyle eyebrow(Color c) => TextStyle(
         fontSize: 11,
         height: 1.2,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.08,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.3,
         color: c,
       );
 }
@@ -296,7 +307,7 @@ abstract final class SidifyTheme {
     final bool dark = brightness == Brightness.dark;
     final SidifyTokens t = dark ? SidifyTokens.dark : SidifyTokens.light;
     final ColorScheme scheme = ColorScheme.fromSeed(
-      seedColor: t.brand,
+      seedColor: dark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73),
       brightness: brightness,
     ).copyWith(
       surface: t.bg,

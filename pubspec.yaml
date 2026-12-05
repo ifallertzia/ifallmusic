@@ -1,7 +1,7 @@
 name: ifallmusic
 description: Sidify — stream beyond limits. A premium glass music app.
 publish_to: 'none'
-version: 2.12.0+68
+version: 2.13.0+69
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -16,10 +16,12 @@ dependencies:
   audio_session: ^0.1.25
   youtube_explode_dart: ^3.1.0
 
-  # --- In-app movie/series video player (media_kit / libmpv) ---
-  media_kit: ^1.2.6
-  media_kit_video: ^2.0.1
-  media_kit_libs_video: ^1.0.7
+  # --- Music-video picture on songs (BitChord-style second player) ---
+  # A silent ExoPlayer-backed texture that follows the audio clock. This
+  # replaces media_kit/libmpv (which only the removed Movies section used):
+  # video_player rides on the Media3 player just_audio already ships, so
+  # the APK loses the bundled libmpv/ffmpeg libraries entirely.
+  video_player: ^2.9.2
 
   # --- Frontend only ---
   provider: ^6.1.2

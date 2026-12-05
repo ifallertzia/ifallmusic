@@ -1,7 +1,19 @@
 # Sidify
 
 Sidify — *Stream beyond limits.* A premium, Apple-Music-style player built with
-Flutter, from `ifallertzia/ifallmusic`. Version **2.12.0** (Android build number is managed by CI).
+Flutter, from `ifallertzia/ifallmusic`. Version **2.13.0** (Android build number is managed by CI).
+
+## What changed in 2.13
+
+**Music videos on songs, and no more Movies.** A song that is a music
+video now plays its picture in the mini player, the full player and a
+sideways fullscreen — a second silent player synced to the audio clock,
+with a quality picker (Auto / HD / FullHD / 4K…, held) in the corner.
+The whole Movies & Series section (chooser, catalogs, downloads, player)
+was removed, and with it the bundled libmpv libraries: the app opens
+straight onto the music tabs and is lighter for it. The type scale and
+colour scheme were re-set to match BitChord's monochrome, one-cut-lighter
+look. Details in `RELEASE_NOTES.md`.
 
 ## What changed in 2.9
 
@@ -23,11 +35,9 @@ See `docs/RELEASE_SIGNING.md`.
 
 - **Folding dock** — scroll down and the tab bar folds into the mini player:
   Home stays as a small round button on the left, the player slimmed into the
-  bar's row beside it, Search keeping its seat on the right. On the **Movies**
-  page that left button becomes **Search** while folded and opens the movie
-  search box; scroll up and it is Home again. Everything unfolds through the
-  same path. One driven animation, on liquid glass you can see straight
-  through.
+  bar's row beside it, Search keeping its seat on the right. Scroll up and
+  the full bar unfolds through the same path. One driven animation, on
+  liquid glass you can see straight through.
 - **Home** — greeting with your name, Top picks, Quick picks, Recently
   played, New releases, Top artists with real faces, and picks from your
   Liked Songs.
@@ -39,7 +49,14 @@ See `docs/RELEASE_SIGNING.md`.
   itself (deep, quiet, no glow), square artwork that eases down when paused,
   a 2px timeline you can tap or drag anywhere along it, karaoke lyrics that
   follow the line, queue with Play next / shuffle, AutoPlay, crossfade,
-  equalizer, sleep timer, speed, volume and the live download ring.
+  equalizer, sleep timer, speed, volume and the live download ring. When
+  the song is a music video, its picture takes the sleeve's seat instead —
+  16:9 in the player, cropped in the mini player, fullscreen sideways —
+  with a held quality picker and an audio-only switch.
+- **Music videos** — a silent second player follows the audio clock
+  (rate-nudged for small drift, seeked for large), streaming only while a
+  surface is on screen. Auto quality is 1080p on Wi-Fi / 480p on mobile
+  data; the picked height is remembered.
 - **Library** — Your Replay stats, Liked Songs, History, Downloads, the
   Lyrics finder, on-device music, playlists you can pin, and followed artists.
 - **Listen Together** — start a room, share the six-character code, and

@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-import '../../movies/models/movie_models.dart';
-import '../../movies/services/movie_download_service.dart';
 import '../utils/format.dart';
 import 'app_notifications.dart';
 import 'music_download_service.dart';
@@ -69,56 +67,6 @@ class DownloadNotice {
   }
 }
 
-/// One movie/episode download as a notification card.
-DownloadNotice movieDownloadNotice(MovieDownloadItem item) {
-  return DownloadNotice(
-    key: 'movie:${item.id}',
-    title: movieDownloadTitle(item),
-    state: switch (item.status) {
-      MovieDownloadStatus.resolving => DownloadNoticeState.resolving,
-      MovieDownloadStatus.queued => DownloadNoticeState.queued,
-      MovieDownloadStatus.downloading => DownloadNoticeState.running,
-      MovieDownloadStatus.paused => DownloadNoticeState.paused,
-      MovieDownloadStatus.completed => DownloadNoticeState.done,
-      MovieDownloadStatus.failed => DownloadNoticeState.failed,
-      MovieDownloadStatus.canceled => DownloadNoticeState.canceled,
-    },
-    percent: (item.progress * 100).round(),
-    detail: movieDownloadDetail(item),
-  );
-}
-
-/// `Pushpa 2 · S01 E04 · 720p` — the line the card is recognised by.
-String movieDownloadTitle(MovieDownloadItem item) {
-  final String title =
-      item.movieTitle.trim().isNotEmpty ? item.movieTitle.trim() : 'Download';
-  return <String>[
-    title,
-    if (item.seasonLabel.trim().isNotEmpty) item.seasonLabel.trim(),
-    if (item.episodeLabel.trim().isNotEmpty) item.episodeLabel.trim(),
-    if (item.qualityLabel.trim().isNotEmpty) item.qualityLabel.trim(),
-  ].join(' · ');
-}
-
-String movieDownloadDetail(MovieDownloadItem item) {
-  if (item.status == MovieDownloadStatus.completed) {
-    if (item.totalBytes > 0) return Fmt.bytes(item.totalBytes);
-    return item.sizeLabel.trim();
-  }
-  if (item.status == MovieDownloadStatus.failed) return item.errorMessage.trim();
-  return <String>[
-    if (item.totalBytes > 0)
-      '${Fmt.bytes(item.downloadedBytes)} of ${Fmt.bytes(item.totalBytes)}'
-    else if (item.downloadedBytes > 0)
-      Fmt.bytes(item.downloadedBytes),
-    // Only a download that is actually moving has a speed. A queued or paused
-    // one would otherwise carry the last number it happened to see.
-    if (item.status == MovieDownloadStatus.downloading &&
-        item.speedBytesPerSec >= 1024)
-      '${Fmt.bytes(item.speedBytesPerSec.round())}/s',
-  ].join(' · ');
-}
-
 /// One song download as a notification card.
 DownloadNotice musicDownloadNotice(MusicDownloadJob job) {
   return DownloadNotice(
@@ -155,14 +103,10 @@ String musicDownloadDetail(MusicDownloadJob job) {
 }
 
 /// Every download the two services currently know about, as notification
-/// cards. Movies first so a long download keeps the top slot.
 List<DownloadNotice> currentNotices({
   MusicDownloadService? music,
-  MovieDownloadService? movies,
 }) {
   return <DownloadNotice>[
-    for (final MovieDownloadItem item in movies?.items ?? const <MovieDownloadItem>[])
-      movieDownloadNotice(item),
     for (final MusicDownloadJob job in music?.jobs ?? const <MusicDownloadJob>[])
       musicDownloadNotice(job),
   ];
@@ -178,7 +122,7 @@ const int _idSpan = 900000;
 int downloadNotificationId(String key) =>
     _idBase + ((key.hashCode & 0x7fffffff) % _idSpan);
 
-/// Everything the shade says about a download, for songs and for movies.
+/// Everything the shade says about a song download.
 ///
 /// While a file is coming down there is a card with a live percentage, a byte
 /// count and a speed; when it lands the same card says **Downloaded** and can
@@ -187,8 +131,8 @@ int downloadNotificationId(String key) =>
 /// still holds: a card the person dismissed stays dismissed instead of popping
 /// back on the next progress tick.
 ///
-/// It listens to the two download services rather than being called from
-/// inside them, so neither download path has to know notifications exist.
+/// It listens to the download service rather than being called from
+/// inside it, so the download path does not have to know notifications exist.
 class DownloadNotifications {
   DownloadNotifications();
 
@@ -211,7 +155,6 @@ class DownloadNotifications {
   DateTime _lastActiveCheck = DateTime.fromMillisecondsSinceEpoch(0);
 
   MusicDownloadService? _music;
-  MovieDownloadService? _movies;
   bool _running = false;
   bool _dirty = false;
 
@@ -224,26 +167,19 @@ class DownloadNotifications {
   /// also when a real download's first byte arrives.
   bool _baselined = false;
 
-  /// Starts watching both download queues. Idempotent per service.
-  void attach({MusicDownloadService? music, MovieDownloadService? movies}) {
+  /// Starts watching the download queue. Idempotent.
+  void attach({MusicDownloadService? music}) {
     if (music != null && music != _music) {
       _music?.removeListener(_sync);
       _music = music;
       music.addListener(_sync);
-    }
-    if (movies != null && movies != _movies) {
-      _movies?.removeListener(_sync);
-      _movies = movies;
-      movies.addListener(_sync);
     }
     unawaited(_sync());
   }
 
   void dispose() {
     _music?.removeListener(_sync);
-    _movies?.removeListener(_sync);
     _music = null;
-    _movies = null;
     _tracked.clear();
   }
 
@@ -274,10 +210,7 @@ class DownloadNotifications {
   }
 
   Future<void> _pass() async {
-    final List<DownloadNotice> notices = currentNotices(
-      music: _music,
-      movies: _movies,
-    );
+    final List<DownloadNotice> notices = currentNotices(music: _music);
 
     await _learnAboutDismissals(notices);
 
@@ -309,7 +242,7 @@ class DownloadNotifications {
 
     if (!notice.isLive) {
       // A download that was already finished when this session started — every
-      // song and movie restored from storage — is recorded and never announced.
+      // song restored from storage — is recorded and never announced.
       // Otherwise each launch would post a pile of old "Downloaded" cards.
       if (baseline || firstSighting || tracked.announced) return;
       tracked.announced = true;
@@ -352,7 +285,7 @@ class DownloadNotifications {
           channelId,
           channelName,
           channelDescription:
-              'Live progress while songs, movies and episodes download',
+              'Live progress while songs download',
           icon: icon,
           importance: Importance.low,
           priority: Priority.low,

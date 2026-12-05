@@ -11,7 +11,7 @@ import 'room_chat_panel.dart';
 /// The red room-chat button. It is painted in the app's root stack, above
 /// the navigator, so once a room is joined it is reachable from EVERY
 /// section — Home, Explore, Search, Library, the room itself, pushed pages
-/// and Movies — instead of only from the Listen Together tab.
+/// instead of only from the Listen Together tab.
 ///
 /// Pushing it opens the chat as a popup at the top of the screen. While a
 /// dialog or the full player covers the screen the launcher steps aside,

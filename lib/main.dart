@@ -4,7 +4,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,6 +23,7 @@ import 'core/services/library_service.dart';
 import 'core/services/listen_together_service.dart';
 import 'core/services/local_music_service.dart';
 import 'core/services/music_download_service.dart';
+import 'core/services/music_video_engine.dart';
 import 'core/services/native_bridge.dart';
 import 'core/services/notification_bootstrap.dart';
 import 'core/services/playback_service.dart';
@@ -39,12 +39,6 @@ import 'core/services/update_reminders.dart';
 import 'ui/settings/update_dialog.dart';
 import 'ui/rooms/room_chat_launcher.dart';
 import 'core/theme/sidify_theme.dart';
-import 'movies/services/eon_movies_service.dart';
-import 'movies/services/hdhub4u_service.dart';
-import 'movies/services/ifallhub_service.dart';
-import 'movies/services/movie_download_service.dart';
-import 'movies/services/movie_library_service.dart';
-import 'movies/services/movies_repository.dart';
 import 'services/lyrics_service.dart';
 import 'ui/onboarding/welcome_page.dart';
 import 'ui/boot/boot_screen.dart';
@@ -80,12 +74,6 @@ Future<void> _restoreEqualizerForPlayback(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    MediaKit.ensureInitialized();
-  } catch (error, stack) {
-    BootLog.write('media_kit init failed: $error\n$stack');
-  }
-
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
     BootLog.write(details.exceptionAsString());
@@ -158,34 +146,12 @@ Future<AppBoot> _initializeApp() async {
   final MusicDownloadService musicDownloads = MusicDownloadService(
     prefs: prefs,
   );
-  final EonMoviesService moviesService = EonMoviesService();
-  // The premium Movies & Series catalog (HDHub4U) rides beside EonMovies.
-  // Search merges both; browsing stays on the catalog that has the sections.
-  final Hdhub4uService premiumMoviesService = Hdhub4uService();
-  // The third catalog is powered by the Ifallhub server: search, title pages
-  // and playback all go through its API, and every row is badged "ifallhub".
-  final IfallhubService ifallhubMoviesService = IfallhubService();
-  final MoviesRepository moviesRepository = MoviesRepository(
-    eon: moviesService,
-    hdhub4u: premiumMoviesService,
-    ifallhub: ifallhubMoviesService,
-  );
-  final MovieDownloadService movieDownloads =
-      await MovieDownloadService.create(
-    prefs,
-    movies: moviesRepository,
-  );
-  final MovieLibraryService movieLibrary = MovieLibraryService(prefs);
-
-  // Live percentage in the shade for every download — songs, movies and
-  // episodes — and a dismissible "Downloaded" card when one finishes. It
-  // watches the two services instead of being called from inside them, so
-  // neither download path has to know notifications exist.
+  // Live percentage in the shade for every song download, and a
+  // dismissible "Downloaded" card when one finishes. It watches the
+  // download service instead of being called from inside it, so the
+  // download path does not have to know notifications exist.
   final DownloadNotifications downloadNotifications = DownloadNotifications();
-  downloadNotifications.attach(
-    music: musicDownloads,
-    movies: movieDownloads,
-  );
+  downloadNotifications.attach(music: musicDownloads);
 
   await playback.restorePersistedQueue();
   NotificationBootstrap.handler?.attach(
@@ -208,6 +174,9 @@ Future<AppBoot> _initializeApp() async {
     unawaited(_restoreEqualizerForPlayback(settings, playback));
   };
   playback.onTrackSkipped = recommendations.noteSkip;
+  // The music-video picture: a silent second player held to the audio
+  // clock above. Inert until a surface claims a video song.
+  MusicVideoEngine.instance.attach(playback, settings);
   library.onLikeChanged = (Song song, bool liked) {
     if (liked) {
       recommendations.noteLike(song);
@@ -246,7 +215,7 @@ Future<AppBoot> _initializeApp() async {
   });
   final JamInviteService jamInvites =
       JamInviteService(settings: settings, friends: jamFriends);
-  final SidifyShellController shellController = SidifyShellController(prefs);
+  final SidifyShellController shellController = SidifyShellController();
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -267,10 +236,6 @@ Future<AppBoot> _initializeApp() async {
     recommendations: recommendations,
     artists: artists,
     musicDownloads: musicDownloads,
-    moviesService: moviesService,
-    moviesRepository: moviesRepository,
-    movieDownloads: movieDownloads,
-    movieLibrary: movieLibrary,
     downloadNotifications: downloadNotifications,
     jam: jam,
     jamFriends: jamFriends,
@@ -322,10 +287,6 @@ class AppBoot {
     required this.recommendations,
     required this.artists,
     required this.musicDownloads,
-    required this.moviesService,
-    required this.moviesRepository,
-    required this.movieDownloads,
-    required this.movieLibrary,
     required this.downloadNotifications,
     required this.jam,
     required this.jamFriends,
@@ -344,11 +305,6 @@ class AppBoot {
   final RecommendationService recommendations;
   final ArtistService artists;
   final MusicDownloadService musicDownloads;
-  final EonMoviesService moviesService;
-  final MoviesRepository moviesRepository;
-  final MovieDownloadService movieDownloads;
-  final MovieLibraryService movieLibrary;
-
   /// Keeps the shade informed while anything is downloading.
   final DownloadNotifications downloadNotifications;
 
@@ -537,11 +493,7 @@ class _SidifyAppState extends State<SidifyApp> with WidgetsBindingObserver {
   void _goToRoomTab() {
     final AppBoot boot = widget.boot;
     if (boot.settings.displayName.isEmpty) return; // welcome gate first
-    final SidifyShellController shell = boot.shellController;
-    if (shell.hasModeChoice && shell.isMoviesMode) {
-      unawaited(shell.chooseMode(movies: false));
-    }
-    shell.goTogether();
+    boot.shellController.goTogether();
   }
 
   Future<void> _postInviteNotification(JamInvite invite) async {
@@ -723,18 +675,6 @@ class _SidifyAppState extends State<SidifyApp> with WidgetsBindingObserver {
         ),
         ChangeNotifierProvider<MusicDownloadService>.value(
           value: boot.musicDownloads,
-        ),
-        ChangeNotifierProvider<MovieDownloadService>.value(
-          value: boot.movieDownloads,
-        ),
-        ChangeNotifierProvider<MovieLibraryService>.value(
-          value: boot.movieLibrary,
-        ),
-        Provider<EonMoviesService>.value(
-          value: boot.moviesService,
-        ),
-        Provider<MoviesRepository>.value(
-          value: boot.moviesRepository,
         ),
         ChangeNotifierProvider<HomeCatalog>(
           create: (_) => HomeCatalog(

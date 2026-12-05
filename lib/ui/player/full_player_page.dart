@@ -18,6 +18,8 @@ import '../shell/sidify_shell_controller.dart';
 import '../widgets/sidify_widgets.dart';
 import '../widgets/song_menu.dart';
 import 'lyrics_view.dart';
+import 'music_video_fullscreen_page.dart';
+import 'music_video_surface.dart';
 import 'player_palette.dart';
 import 'player_sheets.dart';
 import 'waveform_seek_bar.dart';
@@ -39,6 +41,8 @@ class FullPlayerPage extends StatefulWidget {
 class _FullPlayerPageState extends State<FullPlayerPage> {
   String _view = 'art'; // art | lyrics | queue
   double _dragDy = 0;
+  bool _videoRendered = false;
+  String? _videoRenderedFor;
 
   void _toggleView(String v) => setState(() => _view = _view == v ? 'art' : v);
 
@@ -196,12 +200,20 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
 
   /// The sleeve, square, on its own. One controlled shadow for separation —
   /// no halo, no blurred copy, nothing behind it but the screen colour.
+  ///
+  /// A music video takes the sleeve's seat at its own 16:9 instead: black
+  /// with a spinner until its first frame lands, the picture fading in
+  /// over it, and BitChord's corner boxes (quality + fullscreen) in the
+  /// top-right. The silent picture follows the audio clock — see
+  /// `MusicVideoEngine`.
   Widget _artwork(
     BuildContext context,
     Song song,
     PlaybackService playback,
     bool reduce,
   ) {
+    final bool videoReady =
+        _videoRendered && _videoRenderedFor == song.id;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
@@ -213,25 +225,72 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
             scale: playback.isPlaying || reduce ? 1 : 0.9,
             duration: const Duration(milliseconds: 500),
             curve: Curves.easeOut,
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.42),
-                      blurRadius: 30,
-                      spreadRadius: -8,
-                      offset: const Offset(0, 16),
+            child: song.hasVideoPicture
+                ? AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          if (!videoReady) const VideoLoadingBackdrop(),
+                          MusicVideoSurface(
+                            key: ValueKey<String>(song.id),
+                            videoId: song.id,
+                            fit: true,
+                            priority: 2,
+                            onRenderedChanged: (bool rendered) {
+                              if (mounted) {
+                                setState(() {
+                                  _videoRendered = rendered;
+                                  _videoRenderedFor = song.id;
+                                });
+                              }
+                            },
+                          ),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: MusicVideoCornerControls(
+                              videoId: song.id,
+                              fullscreen: false,
+                              onToggleFullscreen: () =>
+                                  _openVideoFullscreen(context, song),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-                child: Artwork(url: song.thumbnailUrl, radius: 14),
-              ),
-            ),
+                  )
+                : AspectRatio(
+                    aspectRatio: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.42),
+                            blurRadius: 30,
+                            spreadRadius: -8,
+                            offset: const Offset(0, 16),
+                          ),
+                        ],
+                      ),
+                      child: Artwork(url: song.thumbnailUrl, radius: 14),
+                    ),
+                  ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _openVideoFullscreen(BuildContext context, Song song) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MusicVideoFullscreenPage(song: song),
+        settings:
+            const RouteSettings(name: SidifyRoutes.musicVideoFullscreen),
       ),
     );
   }
