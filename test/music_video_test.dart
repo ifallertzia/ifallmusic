@@ -160,5 +160,11 @@ void main() {
 
     expect(find.byType(VideoPlayer), findsNothing);
     expect(tester.takeException(), isNull);
+
+    // Releasing the surface starts the engine's 4s release grace; let it
+    // fire so no timer is left pending at teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+    expect(tester.takeException(), isNull);
   });
 }

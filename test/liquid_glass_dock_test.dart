@@ -453,8 +453,9 @@ void main() {
       WidgetTester tester) async {
     final _Dock dock = await pumpDock(tester);
 
+    // (The artwork placeholder is also a music-note icon, so the search
+    // seat is proven by tapping it, below — not by icon absence.)
     expect(find.byIcon(Icons.search_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.music_note_rounded), findsNothing);
 
     await tester.tap(find.byIcon(Icons.search_rounded));
     await settle(tester);
