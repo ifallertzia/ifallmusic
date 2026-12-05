@@ -240,7 +240,7 @@ class MusicVideoEngine extends ChangeNotifier {
       if (_loadedId != null) await _unload();
       return;
     }
-    if (_loadedId == song!.id && _controller != null) return;
+    if (_loadedId == song.id && _controller != null) return;
     await _load(song.id);
   }
 
@@ -370,7 +370,7 @@ class MusicVideoEngine extends ChangeNotifier {
       if (_loadedId != null && _loadedId != song?.id) await _unload();
       return;
     }
-    if (_loadedId != song!.id) {
+    if (_loadedId != song.id) {
       await _refresh();
       return;
     }

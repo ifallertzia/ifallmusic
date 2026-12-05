@@ -230,14 +230,14 @@ class NativeBridge {
   static void Function(String link)? _deepLinkHandler;
   static bool _callHandlerInstalled = false;
 
-  /// The one handler for calls arriving *from* Android: deep links and
-  /// picture-in-picture changes share the channel, so they share the handler.
+  /// The one handler for calls arriving *from* Android: deep links.
   static void _ensureCallHandler() {
     if (_callHandlerInstalled) return;
     _callHandlerInstalled = true;
     _channel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'onDeepLink' && call.arguments is String) {
         _deepLinkHandler?.call(call.arguments as String);
+      }
     });
   }
 
