@@ -46,7 +46,7 @@ class _WelcomePageState extends State<WelcomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               const Spacer(flex: 2),
-              const SidifyLogoMark(size: 84),
+              const SidifyLogoLockup(height: 84),
               const SizedBox(height: 22),
               Text(
                 'Welcome to Sidify',

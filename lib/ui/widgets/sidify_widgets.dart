@@ -20,10 +20,35 @@ import 'song_menu.dart';
 /// and colours, so every section reads like the site.
 
 // ---------------------------------------------------------------------------
-// Logo — use the uploaded Spotify + YouTube Music merged mark everywhere.
+// Logo — the cartoon listener with the "I fall music" wordmark, everywhere.
 // ---------------------------------------------------------------------------
 
-/// The logo mark on its own, in a rounded square like the site's mark.
+/// The whole logo, on its white tile, at the logo's own proportions: the round
+/// guy lost in his headphones with the wordmark beside him. [height] is the
+/// tile's height; the width follows from the artwork's aspect.
+class SidifyLogoLockup extends StatelessWidget {
+  const SidifyLogoLockup({super.key, this.height = 32, this.radius});
+
+  final double height;
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final double width = height * SidifyBranding.logoAspect;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius ?? height * 0.2),
+      child: Image.asset(
+        SidifyBranding.logoAsset,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+      ),
+    );
+  }
+}
+
+/// The square close-up of the logo's character, for slots that must be square
+/// (empty states, tiny bylines).
 class SidifyLogoMark extends StatelessWidget {
   const SidifyLogoMark({super.key, this.size = 32, this.radius});
 
@@ -44,7 +69,7 @@ class SidifyLogoMark extends StatelessWidget {
   }
 }
 
-/// Mark + "Sidify", for headers (the site's sidebar lockup).
+/// Logo + "Sidify", for headers (the site's sidebar lockup).
 class SidifyLogoFull extends StatelessWidget {
   const SidifyLogoFull({super.key, this.size = 28});
 
@@ -55,7 +80,7 @@ class SidifyLogoFull extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        SidifyLogoMark(size: size),
+        SidifyLogoLockup(height: size),
         const SizedBox(width: 10),
         Text(
           'Sidify',

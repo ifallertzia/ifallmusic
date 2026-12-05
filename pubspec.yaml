@@ -1,7 +1,7 @@
 name: ifallmusic
 description: Sidify — stream beyond limits. A premium glass music app.
 publish_to: 'none'
-version: 2.13.0+70
+version: 2.14.0+71
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -52,7 +52,12 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # The Sidify logo: the uploaded logo photo, full (mark + wordmark) and
-    # cropped to the mark alone. Every logo slot in the app uses one of these.
+    # The logo: the cartoon listener with the "I fall music" wordmark, full,
+    # and cropped to the character's face for the square slots. Every logo
+    # slot in the app uses one of these.
     - assets/images/sidify_logo.png
     - assets/images/sidify_mark.png
+    # SidStream screens shown on the Movies page (the app movies moved to).
+    - assets/images/sidstream/01_home.jpg
+    - assets/images/sidstream/02_search.jpg
+    - assets/images/sidstream/03_downloads.jpg

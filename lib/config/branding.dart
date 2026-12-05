@@ -17,17 +17,22 @@
 class SidifyBranding {
   const SidifyBranding._();
 
-  static const double logoWidth = 1024;
-  static const double logoHeight = 1024;
-  static const String logoFormat = 'PNG (silver S with a music note and a film frame)';
+  static const double logoWidth = 1080;
+  static const double logoHeight = 640;
+  static const String logoFormat = 'PNG (the cartoon listener with the "I fall music" wordmark)';
 
-  /// The app mark from `assets/branding/new_logo.png`: the silver "S" holding
-  /// a music note and a film frame — one symbol for both halves of the app.
-  /// It is used at larger sizes, including the welcome screen and About card.
+  /// Width ÷ height of [logoAsset] — the whole logo, so the in-app widget can
+  /// give it its true shape instead of cropping it into a square. Both files
+  /// are written by `scripts/generate_logo_assets.py` at exactly this ratio.
+  static const double logoAspect = logoWidth / logoHeight;
+
+  /// The whole logo from `assets/branding/ifall_cartoon_logo.png`: the round
+  /// guy lost in his headphones, with "I fall music" beside him. This is the
+  /// logo — home header, welcome screen, About card, update dialog.
   static const String logoAsset = 'assets/images/sidify_logo.png';
 
-  /// The same mark, used in the home header, empty states and the liked-songs
-  /// sleeve fallback.
+  /// A square close-up of the same character's face and headphones, for the
+  /// few slots that must be square: empty states and the artwork fallback.
   static const String markAsset = 'assets/images/sidify_mark.png';
 
   /// Kept for the artwork fallback in the engine: the mark, never a letter.
@@ -57,10 +62,10 @@ class SidifyBranding {
 
   /// Kept in step with pubspec.yaml by `scripts/sync_version.sh`, which CI runs
   /// on every version bump. Do not edit these three by hand.
-  static const String versionLabel = '2.13.0';
-  static const String buildLabel = '70';
+  static const String versionLabel = '2.14.0';
+  static const String buildLabel = '71';
   static const String tagline = 'Stream beyond limits';
-  static const String userAgent = 'Sidify/2.13.0 (Flutter)';
+  static const String userAgent = 'Sidify/2.14.0 (Flutter)';
 
   /// `versionLabel (build buildLabel)` — the string that tells releases apart.
   /// The build number is what Android compares when deciding whether an APK is

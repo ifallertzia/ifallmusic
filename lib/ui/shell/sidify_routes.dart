@@ -21,6 +21,7 @@ abstract final class SidifyRoutes {
   static const String browse = 'sidify/browse';
   static const String together = 'sidify/together';
   static const String settings = 'sidify/settings';
+  static const String movies = 'sidify/movies';
 }
 
 void openFullPlayer(BuildContext context) {

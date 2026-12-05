@@ -100,5 +100,20 @@ void main() {
         SidifyBranding.markAsset,
       );
     });
+
+    testWidgets('the full logo keeps its own proportions', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: const Center(child: SidifyLogoLockup(height: 40)),
+        ),
+      );
+      final Image image = tester.widget<Image>(find.byType(Image));
+      expect((image.image as AssetImage).assetName, SidifyBranding.logoAsset);
+      expect(image.width, 40 * SidifyBranding.logoAspect);
+      expect(image.height, 40);
+    });
   });
 }

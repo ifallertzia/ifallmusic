@@ -58,7 +58,7 @@ class SettingsPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             child: Row(
               children: <Widget>[
-                const SidifyLogoMark(size: 56),
+                const SidifyLogoLockup(height: 56),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -505,7 +505,7 @@ class SettingsPage extends StatelessWidget {
               SidifyGroupRow(
                 title: 'Sidify ${SidifyBranding.fullVersionLabel}',
                 subtitle: '${SidifyBranding.tagline} · ${SidifyBranding.author}',
-                trailing: const SidifyLogoMark(size: 30),
+                trailing: const SidifyLogoLockup(height: 30),
               ),
               SidifyGroupRow(
                 icon: Icons.language_rounded,

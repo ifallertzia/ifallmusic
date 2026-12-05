@@ -1,7 +1,24 @@
 # Sidify
 
 Sidify — *Stream beyond limits.* A premium, Apple-Music-style player built with
-Flutter, from `ifallertzia/ifallmusic`. Version **2.13.0** (Android build number is managed by CI).
+Flutter, from `ifallertzia/ifallmusic`. Version **2.14.0** (Android build number is managed by CI).
+
+## What changed in 2.14
+
+**The old logo is back, and Movies points at SidStream.** The logo is the
+cartoon listener again — the round guy lost in his headphones, with "I fall
+music" beside him — on the launcher icon, the splash, the home header, the
+welcome screen, Settings and the update dialog. It is the artwork first
+uploaded as `I Fall Music Cartoon Logo.png`, kept in `assets/branding/`; every
+icon and in-app slot is generated from it by
+`scripts/generate_logo_assets.py`.
+
+A **Movies** button is back on Home, where the Movies switch used to sit. It
+opens a page that says movies and TV shows are now at another app,
+**SidStream**, shows three screens of it, and has one **Download SidStream**
+button: it pulls the latest SidStream APK with a live percentage and hands it
+to Android's installer. SidStream installs beside Sidify. Details in
+`RELEASE_NOTES.md`.
 
 ## What changed in 2.13
 
@@ -39,8 +56,8 @@ See `docs/RELEASE_SIGNING.md`.
   the full bar unfolds through the same path. One driven animation, on
   liquid glass you can see straight through.
 - **Home** — greeting with your name, Top picks, Quick picks, Recently
-  played, New releases, Top artists with real faces, and picks from your
-  Liked Songs.
+  played, New releases, Top artists with real faces, picks from your
+  Liked Songs, and a Movies button that points at SidStream.
 - **Explore** — new releases, trending songs, mood tiles (Chill, Workout,
   Romance, Party, Sleep…) and genre stations.
 - **Search** — recent searches, browse categories, and Top results / Songs /
