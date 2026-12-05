@@ -51,13 +51,15 @@ class SidifyRouteObserver extends NavigatorObserver {
     _sync();
   }
 
-  /// Routes the dock must never draw on: the full music player and the
-  /// fullscreen music-video player.
+  /// Routes the dock must never draw on: the full music player, the
+  /// fullscreen music-video player, and the SidStream page — whose download
+  /// button is pinned to the bottom of the screen, where the dock would sit.
   static bool _coversDock(Route<dynamic> route) {
     if (route is! PageRoute<dynamic>) return false;
     final String name = route.settings.name ?? '';
     return name == SidifyRoutes.fullPlayer ||
-        name == SidifyRoutes.musicVideoFullscreen;
+        name == SidifyRoutes.musicVideoFullscreen ||
+        name == SidifyRoutes.movies;
   }
 
   void _sync() {

@@ -816,7 +816,7 @@ class SidifyRecoveryApp extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                const SidifyLogoMark(size: 96),
+                const SidifyLogoLockup(height: 96),
                 const SizedBox(height: 20),
                 const Text(
                   'Sidify could not finish starting.',

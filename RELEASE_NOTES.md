@@ -1,3 +1,24 @@
+# Sidify 2.14.0
+
+## The old logo is back — and Movies points at SidStream
+
+- **The logo is the cartoon listener again.** The round guy lost in his
+  headphones, with "I fall music" beside him, is the logo everywhere a person
+  can look: the launcher icon, the splash, the home header, the welcome
+  screen, Settings and the update dialog. It is the artwork first uploaded as
+  `I Fall Music Cartoon Logo.png`, kept as `assets/branding/ifall_cartoon_logo.png`.
+- **A Movies button is back on Home**, in the spot the Movies switch used to
+  sit. It no longer switches modes: it opens a page that says movies and TV
+  shows are now at another app — **SidStream** — shows three screens of that
+  app, and has one **Download SidStream** button.
+- **The download runs in the app.** Tapping the button pulls the latest
+  SidStream APK with a live size and percentage, then opens Android's
+  installer. Leaving the page or tapping Cancel abandons the download, and an
+  interrupted one is never handed to the installer. SidStream installs beside
+  Sidify — this app's library, settings and downloads are untouched.
+- **Nothing else moved.** Same package id, same release key, same library,
+  settings and downloads, so this installs straight over the previous build.
+
 # Sidify 2.13.0
 
 ## Music videos on songs — and Movies is gone

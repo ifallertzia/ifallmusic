@@ -204,7 +204,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget _head(SidifyTokens t) {
     return Row(
       children: <Widget>[
-        const SidifyLogoMark(size: 34),
+        const SidifyLogoLockup(height: 34),
         const SizedBox(width: 10),
         Expanded(
           child: Text(

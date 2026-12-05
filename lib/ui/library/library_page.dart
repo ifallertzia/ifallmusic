@@ -606,7 +606,7 @@ class _ReplayCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   const Row(
                     children: <Widget>[
-                      SidifyLogoMark(size: 16),
+                      SidifyLogoLockup(height: 16),
                       SizedBox(width: 5),
                       Text(
                         'Sidify',

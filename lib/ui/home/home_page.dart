@@ -15,6 +15,7 @@ import '../../services/yt_music_parser.dart';
 import '../artist/artist_page.dart';
 import '../library/history_page.dart';
 import '../library/liked_page.dart';
+import '../movies/sidstream_page.dart';
 import '../settings/settings_page.dart';
 import '../shell/sidify_routes.dart';
 import '../shell/sidify_shell_controller.dart';
@@ -251,7 +252,7 @@ class _HomePageState extends State<HomePage> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const SidifyLogoMark(size: 22),
+                    const SidifyLogoLockup(height: 26),
                     const SizedBox(width: 8),
                     Text(
                       'Sidify',
@@ -310,6 +311,23 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ],
                       ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Where the Movies switch used to sit: movies left this app
+                // in 2.13, so the button now says where they went and
+                // downloads that app.
+                SidifyIconButton(
+                  icon: Icons.movie_creation_outlined,
+                  label: 'Movies',
+                  tone: 'fill',
+                  size: 36,
+                  iconSize: 18,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SidStreamPage(),
+                      settings: const RouteSettings(name: SidifyRoutes.movies),
                     ),
                   ),
                 ),
