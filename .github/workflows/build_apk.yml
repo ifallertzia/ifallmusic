@@ -110,6 +110,13 @@ jobs:
 
       # Validate the same release-mode APK/AAB on PRs as on main, so a green
       # debug-only PR cannot hide release build failures.
+      #
+      # A Gradle build is only as reliable as the Maven mirrors it reads from.
+      # A 429 from repo.maven.apache.org fails the *download*, not the code,
+      # and failing the release gate for it publishes nothing while telling
+      # the next reader that the branch is broken. Retry those, and only
+      # those: a compile error must still fail on the first attempt.
+      # ---------------------------------------------------------------------
       - name: Build APK (release)
         env:
           SIGNING_KEYSTORE_FILE: ${{ steps.signing.outputs.keystore_path }}
@@ -118,7 +125,21 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_RELEASE_KEY_PASSWORD }}
           SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.ANDROID_RELEASE_STORE_PASSWORD }}
         shell: bash
-        run: set -o pipefail && flutter build apk --release 2>&1 | tee build.log
+        run: |
+          transient() {
+            grep -qE "status code (429|500|502|503|504)|Could not GET|Could not HEAD|Read timed out|Connection reset" build.log 2>/dev/null
+          }
+          for attempt in 1 2 3; do
+            if flutter build apk --release 2>&1 | tee build.log; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]] && transient; then
+              echo "::warning title=Dependency mirror throttled::build attempt $attempt failed downloading from a Maven mirror; retrying in $((attempt * 30))s"
+              sleep $((attempt * 30))
+              continue
+            fi
+            exit 1
+          done
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
@@ -135,7 +156,21 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_RELEASE_KEY_PASSWORD }}
           SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.ANDROID_RELEASE_STORE_PASSWORD }}
         shell: bash
-        run: set -o pipefail && flutter build appbundle --release 2>&1 | tee appbundle.log
+        run: |
+          transient() {
+            grep -qE "status code (429|500|502|503|504)|Could not GET|Could not HEAD|Read timed out|Connection reset" appbundle.log 2>/dev/null
+          }
+          for attempt in 1 2 3; do
+            if flutter build appbundle --release 2>&1 | tee appbundle.log; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]] && transient; then
+              echo "::warning title=Dependency mirror throttled::appbundle attempt $attempt failed downloading from a Maven mirror; retrying in $((attempt * 30))s"
+              sleep $((attempt * 30))
+              continue
+            fi
+            exit 1
+          done
 
       - name: Upload App Bundle Artifact
         uses: actions/upload-artifact@v4
