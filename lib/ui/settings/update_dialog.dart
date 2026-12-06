@@ -4,9 +4,11 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/branding.dart';
 import '../../config/foss_build.dart';
+import '../../core/services/app_feedback.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/sidify_theme.dart';
@@ -38,11 +40,30 @@ Future<void> showUpdateDialog(BuildContext context, {UpdateInfo? info}) async {
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.28),
-      builder: (_) => _UpdateDialog(service: UpdateService(), initialInfo: info),
+      builder: (_) =>
+          _UpdateDialog(service: UpdateService(), initialInfo: info),
     );
   } finally {
     updateDialogOpen = false;
   }
+}
+
+/// The same alert, opened straight into a state a test names — **for tests
+/// only**. The real check talks to GitHub, and a widget test has no network.
+Future<void> showUpdateDialogForTest(
+  BuildContext context, {
+  required UpdateInfo? info,
+  required UpdateFailure? failure,
+}) async {
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _UpdateDialog(
+      service: UpdateService(),
+      initialInfo: info,
+      testFailure: failure,
+    ),
+  );
 }
 
 /// Where the updater is in its flow.
@@ -57,11 +78,19 @@ enum _Stage {
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.service, this.initialInfo});
+  const _UpdateDialog({
+    required this.service,
+    this.initialInfo,
+    this.testFailure,
+  });
 
   final UpdateInfo? initialInfo;
 
   final UpdateService service;
+
+  /// Test seam: a failure to open the dialog in, instead of running the
+  /// network check. Null in the app.
+  final UpdateFailure? testFailure;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -77,11 +106,18 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String? _apkPath;
   double _progress = 0;
   String _error = '';
+  /// Why the last check could not finish — a spent GitHub rate limit reads
+  /// very differently from a dead connection, and only the service knows
+  /// which it was.
+  UpdateFailure? _failure;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialInfo != null) {
+    if (widget.testFailure != null && widget.initialInfo == null) {
+      _failure = widget.testFailure;
+      _stage = _Stage.couldNotCheck;
+    } else if (widget.initialInfo != null) {
       _info = widget.initialInfo;
       _stage = _Stage.available;
     } else {
@@ -105,12 +141,35 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (!mounted) return;
     setState(() {
       _info = info;
+      _failure = widget.service.lastFailure;
       _stage = info == null
           ? _Stage.couldNotCheck
           : info.hasUpdate
               ? _Stage.available
               : _Stage.upToDate;
     });
+  }
+
+  /// The way out that always works: the release page in a browser, where the
+  /// APK sits behind no API at all. Used when the check or the download cannot
+  /// finish inside the app.
+  Future<void> _openInBrowser() async {
+    final Uri uri = Uri.parse(
+      _info?.releaseUrl ?? UpdateService.releasePageUrl,
+    );
+    bool opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      showAppNotice(
+        'Could not open the browser. The release page is '
+        '${UpdateService.releasePageUrl}',
+        duration: const Duration(seconds: 6),
+      );
+    }
   }
 
   /// Downloads the release APK, reporting progress, then opens the installer.
@@ -135,12 +194,20 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _apkPath = path;
       setState(() => _progress = 1);
       await _install();
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _stage = _Stage.failed;
+        _error = 'The download took too long. What has arrived is kept — '
+            'Try again continues from there.';
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _stage = _Stage.failed;
-        _error = 'The download did not finish. Check the connection and try '
-            'again.';
+        _error = 'The download did not finish. What has arrived is kept — '
+            'Try again continues from there, or open the release page in a '
+            'browser.';
       });
     }
   }
@@ -159,7 +226,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       setState(() {
         _stage = _Stage.failed;
         _error = 'Sidify could not open the installer. Try again, and allow '
-            '"Install unknown apps" for Sidify if Android asks.';
+            '"Install unknown apps" for Sidify if Android asks — or open the '
+            'release page in a browser.';
       });
     }
   }
@@ -301,13 +369,31 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       case _Stage.checking:
         return 'Checking for updates…';
       case _Stage.couldNotCheck:
-        return 'Could not reach the update server. Check the connection and '
-            'try again.';
+        // The reason decides the sentence. A spent GitHub rate limit is not
+        // the listener's connection and saying it is sent them to check a
+        // network that was working the whole time.
+        switch (_failure?.kind) {
+          case UpdateFailureKind.rateLimited:
+            return 'GitHub is limiting update checks on this network right '
+                'now. You can download this update in your browser instead.';
+          case UpdateFailureKind.releaseIncomplete:
+            return 'The newest release is missing its APK. Open the release '
+                'page to download the latest $app.';
+          case UpdateFailureKind.unreachable:
+          case null:
+            return 'Could not reach GitHub. Check the connection, or open the '
+                'release page in your browser.';
+        }
       case _Stage.upToDate:
         return '$app ${_info?.currentVersion ?? SidifyBranding.versionLabel} '
             'is the latest build.';
       case _Stage.available:
-        return '$app $version is available to download.';
+        {
+          final String size = _info?.sizeLabel ?? '';
+          return size.isEmpty
+              ? '$app $version is available to download.'
+              : '$app $version is available to download ($size).';
+        }
       case _Stage.downloading:
         return 'Downloading $app $version…';
       case _Stage.ready:
@@ -393,7 +479,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       case _Stage.couldNotCheck:
         return <Widget>[
           _AlertRule(t: t),
-          row('Try again', _check, emphasised: true),
+          row('Download in browser', _openInBrowser, emphasised: true),
+          _AlertRule(t: t),
+          row('Try again', _check),
           _AlertRule(t: t),
           row('Close', () => Navigator.of(context).pop()),
         ];
@@ -428,7 +516,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           _AlertRule(t: t),
           row('Try again', _updateNow, emphasised: true),
           _AlertRule(t: t),
-          row('Remind me later', () => Navigator.of(context).pop()),
+          row('Download in browser', _openInBrowser),
+          _AlertRule(t: t),
+          row('Later', () => Navigator.of(context).pop()),
         ];
     }
   }
