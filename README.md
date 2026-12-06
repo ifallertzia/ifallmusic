@@ -1,7 +1,30 @@
 # Sidify
 
 Sidify — *Stream beyond limits.* A premium, Apple-Music-style player built with
-Flutter, from `ifallertzia/ifallmusic`. Version **2.14.0** (Android build number is managed by CI).
+Flutter, from `ifallertzia/ifallmusic`. Version **2.15.0** (Android build number is managed by CI).
+
+## What changed in 2.15
+
+**The whole interface now follows BitChord's design, in Flutter.** The
+welcome is BitChord's: a full-bleed colour mesh that cycles through six
+palettes, the app's wordmark at the top, *Millions of songs, stream on
+Sidify* set in the display face, and **What should we call you?** over one
+pill name field with the name set in the heading's own weight. Next saves the
+name and turns the page into the welcome's second page — what the app does, in
+three lines — and *Start listening* crossfades into the shell.
+
+Home opens on the greeting row with the round avatar, and carries BitChord's
+**New music videos** shelf: real videos in 16:9 cards with a play badge, which
+start playing in video mode. **The player** is BitChord's now-playing: a
+video song opens with its picture across the top at its own 16:9, the sleeve
+and the switch back to artwork below it, a corner sound switch that lets the
+video's own track join the audio (muted by default), and the hairline
+scrubber — a thin capsule with no thumb that thickens under a finger — in
+place of the waveform. **The software-update notice** is the iOS-style
+*Software Update* alert: a narrow frosted card, a progress hairline, the
+release notes as plain prose and stacked full-bleed actions.
+
+Details in `RELEASE_NOTES.md`.
 
 ## What changed in 2.14
 

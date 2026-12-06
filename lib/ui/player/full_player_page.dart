@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +8,7 @@ import '../../core/services/app_feedback.dart';
 import '../../core/services/library_service.dart';
 import '../../core/services/listen_together_service.dart';
 import '../../core/services/music_download_service.dart';
+import '../../core/services/music_video_engine.dart';
 import '../../core/services/playback_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/sidify_theme.dart';
@@ -22,7 +24,7 @@ import 'music_video_fullscreen_page.dart';
 import 'music_video_surface.dart';
 import 'player_palette.dart';
 import 'player_sheets.dart';
-import 'waveform_seek_bar.dart';
+import 'thin_seek_bar.dart';
 
 /// Now Playing — full screen, over everything (the web app's `NowPlaying`).
 ///
@@ -38,13 +40,138 @@ class FullPlayerPage extends StatefulWidget {
   State<FullPlayerPage> createState() => _FullPlayerPageState();
 }
 
-class _FullPlayerPageState extends State<FullPlayerPage> {
+class _FullPlayerPageState extends State<FullPlayerPage>
+    with SingleTickerProviderStateMixin {
   String _view = 'art'; // art | lyrics | queue
-  double _dragDy = 0;
   bool _videoRendered = false;
   String? _videoRenderedFor;
 
+  /// How far the player has been dragged down, as a share of the screen. 0 is
+  /// seated; 1 is off the bottom with the app behind it. BitChord's player is
+  /// a sheet over the app rather than a page in front of it, and the sleeve,
+  /// the credits and the handle all hand their downward drags to this one
+  /// value: what the finger pulls away is the whole player, and what it
+  /// reveals is the homepage underneath.
+  late final AnimationController _dismiss =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  bool _dismissing = false;
+
+  /// The sleeve's sideways travel while it is being dragged — a hint that a
+  /// swipe is a skip, damped to a fraction of the finger as BitChord damps it.
+  /// A notifier rather than state: the travel moves with every pointer event
+  /// and only the sleeve reads it, so the player does not rebuild on a drag.
+  /// It also fades the two skip chevrons: whichever side the sleeve is being
+  /// pulled to brightens, so the gesture is legible before it is committed.
+  final ValueNotifier<double> _swipe = ValueNotifier<double>(0);
+
+  /// How far a sideways drag has to go before its release is a skip.
+  static const double _skipDistance = 72;
+  static const double _skipVelocity = 700;
+  /// How much of the finger's sideways travel the sleeve actually takes.
+  static const double _swipeDamp = 0.35;
+
+  /// The downward flick that carries the player away on its own, without the
+  /// finger having to cover a share of the screen first.
+  static const double _dismissVelocity = 900;
+
+  /// Video mode: a music video's picture takes the top of the player at its
+  /// own 16:9, full width, instead of the square sleeve in the middle — the
+  /// layout BitChord's now-playing uses. Off drops back to the sleeve while
+  /// the song keeps playing, and songs without a video simply never enter it.
+  bool _videoMode = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // The player arrives the way BitChord's does: slid fully down over the
+    // app, then lifted into place in one unhurried ease. A device that asked
+    // for no animation gets it there at once.
+    _dismiss.value = 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _dismiss.value = 0;
+        return;
+      }
+      _dismiss.animateTo(
+        0,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _dismiss.dispose();
+    _swipe.dispose();
+    super.dispose();
+  }
+
   void _toggleView(String v) => setState(() => _view = _view == v ? 'art' : v);
+
+  void _setVideoMode(bool on) => setState(() => _videoMode = on);
+
+  /// The finger's downward travel, folded into the sheet's one value. Upward
+  /// travel is not followed: there is nothing above the player to pull down.
+  void _dragDismiss(double dy) {
+    if (dy <= 0 && _dismiss.value <= 0) return;
+    final double height = MediaQuery.sizeOf(context).height;
+    if (height <= 0) return;
+    _dismiss.value = (_dismiss.value + dy / height).clamp(0.0, 1.0);
+  }
+
+  /// The close button and the system back: the same exit as a decisive drag.
+  Future<void> _slideAway() async {
+    if (_dismissing) return;
+    _dismissing = true;
+    await _dismiss.animateTo(
+      1,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeInCubic,
+    );
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// The release: a real drag (or a downward flick) carries the player all
+  /// the way off the bottom and then pops it to the app; anything less and it
+  /// settles back into place.
+  Future<void> _releaseDismiss(double velocity) async {
+    if (_dismissing) return;
+    if (_dismiss.value > 0.16 || velocity > _dismissVelocity) {
+      _dismissing = true;
+      await _dismiss.animateTo(
+        1,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeInCubic,
+      );
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    await _dismiss.animateTo(
+      0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// A sideways drag on the sleeve is a skip — left for the next song, right
+  /// for the previous one — once it has gone far enough or been flicked. A
+  /// drag that gave up short of either springs the sleeve back.
+  void _endSkip(double velocity) {
+    final double travel = _swipe.value;
+    final bool next = travel <= -_skipDistance || velocity <= -_skipVelocity;
+    final bool previous = travel >= _skipDistance || velocity >= _skipVelocity;
+    final PlaybackService playback = context.read<PlaybackService>();
+    if (next && !previous) {
+      HapticFeedback.mediumImpact();
+      playback.next();
+    } else if (previous && !next) {
+      HapticFeedback.mediumImpact();
+      playback.previous();
+    }
+    _swipe.value = 0;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,13 +183,54 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
       return const Scaffold(
           backgroundColor: Colors.black, body: SizedBox.shrink());
     }
-    final bool reduce = settings.reduceMotion;
+    // The page slides down over the app and off again (BitChord's collapse):
+    // the status bar follows the sheet — light icons on the dark player — and
+    // goes back to the app's own choice once that surface is gone.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: _playerPage(context, song, playback, settings, inRoom: inRoom),
+    );
+  }
 
-    return Scaffold(
-      // The backdrop paints over this; black keeps the first frame honest
-      // before the sleeve's colours have been sampled.
-      backgroundColor: Colors.black,
-      body: Stack(
+  Widget _playerPage(
+    BuildContext context,
+    Song song,
+    PlaybackService playback,
+    SettingsService settings, {
+    required bool inRoom,
+  }) {
+    final bool reduce = settings.reduceMotion;
+    // The player is a sheet over the app, so the app is what it slides over:
+    // closing it reveals the homepage rather than black — BitChord's
+    // collapse, where the dock and the page beneath are never covered. The
+    // route behind is non-opaque ([fullPlayerRoute]).
+    return PopScope<Object?>(
+      // Back is a slide, not a cut: the player leaves the way the finger
+      // would have taken it, and the app is already there when it lands.
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) _slideAway();
+      },
+      child: Scaffold(
+      // Hit-tested opaque: while the player is seated every touch belongs to
+      // it, and the app under the panel is only reached once it has slid off.
+      backgroundColor: Colors.transparent,
+      body: AnimatedBuilder(
+        animation: _dismiss,
+        builder: (BuildContext context, Widget? child) {
+          final double at = _dismiss.value;
+          return Transform.translate(
+            offset: Offset(0, MediaQuery.sizeOf(context).height * at),
+            child: child,
+          );
+        },
+        child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
           MeshBackdropFor(
@@ -73,15 +241,16 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
           SafeArea(
             child: Column(
               children: <Widget>[
-                // Header — also the drag handle.
+                // Header — also the drag handle, and the strip BitChord sets
+                // aside for exactly this: downward it pulls the player away,
+                // and it is the topmost 32dp because that is the piece a
+                // thumb reaches for when it wants to get back to the app.
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragUpdate: (DragUpdateDetails d) =>
-                      _dragDy += d.delta.dy,
-                  onVerticalDragEnd: (_) {
-                    if (_dragDy > 90) Navigator.of(context).pop();
-                    _dragDy = 0;
-                  },
+                      _dragDismiss(d.delta.dy),
+                  onVerticalDragEnd: (DragEndDetails d) =>
+                      _releaseDismiss(d.primaryVelocity ?? 0),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                     child: Column(
@@ -99,7 +268,7 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
                             _glassBtn(
                               Icons.keyboard_arrow_down_rounded,
                               'Close',
-                              () => Navigator.of(context).pop(),
+                              _slideAway,
                               size: 36,
                               iconSize: 24,
                             ),
@@ -110,6 +279,9 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
                               Icons.people_rounded,
                               'Listen together',
                               () {
+                                // Leaves the player without waiting on its
+                                // slide: the room is the next page and the
+                                // player is behind it either way.
                                 Navigator.of(context).pop();
                                 context
                                     .read<SidifyShellController>()
@@ -135,7 +307,61 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
                 ),
                 Expanded(
                   child: _view == 'art'
-                      ? _artwork(context, song, playback, reduce)
+                      // The sleeve and the credits under it are BitChord's
+                      // dismiss band: a drag anywhere on that block pulls the
+                      // player away, and a sideways one skips. The block is
+                      // the whole of the middle of the page, so the gesture
+                      // does not depend on finding the 32dp handle.
+                      ? GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragUpdate: (DragUpdateDetails d) =>
+                              _dragDismiss(d.delta.dy),
+                          onVerticalDragEnd: (DragEndDetails d) =>
+                              _releaseDismiss(d.primaryVelocity ?? 0),
+                          onHorizontalDragUpdate: (DragUpdateDetails d) {
+                            _swipe.value =
+                                (_swipe.value + d.delta.dx * _swipeDamp)
+                                    .clamp(-220.0, 220.0);
+                          },
+                          onHorizontalDragEnd: (DragEndDetails d) =>
+                              _endSkip(d.primaryVelocity ?? 0),
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _swipe,
+                            builder: (
+                              BuildContext context,
+                              double travel,
+                              Widget? art,
+                            ) {
+                              // The chevrons only exist while the finger is
+                              // moving the sleeve sideways: they are the gesture
+                              // explaining itself, not chrome of the player.
+                              final double pull =
+                                  (travel.abs() / 90).clamp(0.0, 1.0);
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: <Widget>[
+                                  Transform.translate(
+                                    offset: Offset(travel, 0),
+                                    child: art,
+                                  ),
+                                  if (pull > 0.01 && travel != 0)
+                                    IgnorePointer(
+                                      child: _skipHint(
+                                        pull,
+                                        travel > 0
+                                            ? Icons.fast_rewind_rounded
+                                            : Icons.fast_forward_rounded,
+                                        travel > 0
+                                            ? Alignment.centerLeft
+                                            : Alignment.centerRight,
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                            child: _artwork(context, song, playback, reduce),
+                          ),
+                        )
                       : _view == 'lyrics'
                           ? Column(
                               children: <Widget>[
@@ -155,7 +381,58 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
                               ],
                             ),
                 ),
-                if (_view == 'art') _titleRow(context, song),
+                // In video mode the title sits beside the sleeve under the
+                // picture, so the row below is the controls alone. A song
+                // with no picture is never in video mode, whatever the
+                // switch says.
+                if (_view == 'art' && !(song.hasVideoPicture && _videoMode))
+                  _titleRow(context, song),
+                if (_view == 'art' && song.hasVideoPicture && !_videoMode)
+                  // The way back into video mode, in artwork mode's own
+                  // language: one quiet capsule under the track's name.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(28, 10, 28, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: GestureDetector(
+                        onTap: () => _setVideoMode(true),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              width: 0.7,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                Icons.play_circle_fill_rounded,
+                                size: 14,
+                                color: Colors.white.withValues(alpha: 0.85),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Video mode',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      Colors.white.withValues(alpha: 0.85),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 _scrubber(context, song, playback),
                 _transport(context, playback),
                 _volumeRow(context, playback),
@@ -166,6 +443,38 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
             ),
           ),
         ],
+        ),
+      ),
+      ),
+    );
+  }
+
+  /// One skip chevron, lit by how far the sleeve has been pulled: the release
+  /// is a skip when it goes far enough, and this is what says so.
+  Widget _skipHint(double pull, IconData icon, Alignment side) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Align(
+        alignment: side,
+        child: Opacity(
+          opacity: (pull * 0.9).clamp(0.0, 0.9),
+          child: ScaleTransition(
+            scale: AlwaysStoppedAnimation<double>(0.8 + pull * 0.3),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.34),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.20),
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(icon, size: 22, color: Colors.white),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -201,11 +510,11 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
   /// The sleeve, square, on its own. One controlled shadow for separation —
   /// no halo, no blurred copy, nothing behind it but the screen colour.
   ///
-  /// A music video takes the sleeve's seat at its own 16:9 instead: black
-  /// with a spinner until its first frame lands, the picture fading in
-  /// over it, and BitChord's corner boxes (quality + fullscreen) in the
-  /// top-right. The silent picture follows the audio clock — see
-  /// `MusicVideoEngine`.
+  /// A music video in video mode takes the top of the page instead: black
+  /// with a spinner until its first frame lands, the picture fading in over
+  /// it at the video's own aspect, and BitChord's corner boxes (quality +
+  /// fullscreen) in the top-right. The silent picture follows the audio
+  /// clock — see `MusicVideoEngine`.
   Widget _artwork(
     BuildContext context,
     Song song,
@@ -214,6 +523,68 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
   ) {
     final bool videoReady =
         _videoRendered && _videoRenderedFor == song.id;
+    final bool video = song.hasVideoPicture && _videoMode;
+    if (video) {
+      // Video mode: the picture is the top of the page, edge to edge — no
+      // square, no centred sleeve, the picture the listener came for. Black
+      // with a spinner until its first frame lands. Drawn at the video's own
+      // shape rather than a fixed 16:9 (BitChord reads the real aspect off the
+      // engine): a 4:3 upload letterboxes inside 16:9, and a phone-shot 9:16
+      // one would be gutted to a strip. The clamp keeps a vertical video from
+      // swallowing the page.
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Column(
+          children: <Widget>[
+            ListenableBuilder(
+              listenable: MusicVideoEngine.instance,
+              builder: (BuildContext context, Widget? _) => AspectRatio(
+                aspectRatio:
+                    MusicVideoEngine.instance.aspect.clamp(1.2, 2.4),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    ColoredBox(
+                      color: Colors.black,
+                      child: videoReady
+                          ? const SizedBox.shrink()
+                          : const VideoLoadingBackdrop(),
+                    ),
+                    MusicVideoSurface(
+                      key: ValueKey<String>(song.id),
+                      videoId: song.id,
+                      fit: true,
+                      priority: 2,
+                      onRenderedChanged: (bool rendered) {
+                        if (mounted) {
+                          setState(() {
+                            _videoRendered = rendered;
+                            _videoRenderedFor = song.id;
+                          });
+                        }
+                      },
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 8,
+                      child: MusicVideoCornerControls(
+                        videoId: song.id,
+                        fullscreen: false,
+                        onToggleFullscreen: () =>
+                            _openVideoFullscreen(context, song),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: _videoModeSleeve(context, song),
+            ),
+          ],
+        ),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
@@ -281,6 +652,90 @@ class _FullPlayerPageState extends State<FullPlayerPage> {
                   ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Under the picture in video mode: the sleeve, small, beside the reason
+  /// the picture is there — with the switch back to the artwork. The picture
+  /// keeps the top of the page; this is where the song says what it is.
+  Widget _videoModeSleeve(BuildContext context, Song song) {
+    final SidifyTokens t = context.sidify;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          GestureDetector(
+            onTap: () => _setVideoMode(false),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Artwork(url: song.thumbnailUrl, size: 52, radius: 8),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: Colors.white.withValues(alpha: 0.62),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: () => _setVideoMode(false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.music_note_rounded,
+                          size: 13,
+                          color: t.text.withValues(alpha: 0.8),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Artwork mode',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: t.text.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -957,14 +1412,22 @@ class _TimelineState extends State<_Timeline> {
             : Duration.zero;
         return Column(
           children: <Widget>[
-            WaveformSeekBar(
-              value: shown,
-              enabled: durMs > 0,
-              playing: widget.playback.isPlaying && !widget.playback.isLoading,
-              artworkUrl: widget.song.thumbnailUrl,
-              reduceMotion: context.watch<SettingsService>().reduceMotion,
-              onChanged: (double value) => setState(() => _drag = value),
-              onEnd: (bool commit) => _end(commit),
+            // BitChord's scrubber: a hairline capsule with no knob that
+            // thickens under a finger and settles back when it lifts. It
+            // reads the same drag state the waveform did, so seeking is
+            // unchanged — only the bar is.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: ThinSeekBar(
+                value: shown,
+                touchHeight: 30,
+                idleHeight: 4,
+                activeHeight: 9,
+                onChangeStart: (double value) =>
+                    setState(() => _drag = value),
+                onChanged: (double value) => setState(() => _drag = value),
+                onChangeEnd: (double _) => _end(true),
+              ),
             ),
             Row(
               children: <Widget>[

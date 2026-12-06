@@ -73,6 +73,12 @@ class Song {
   /// rows.
   final String? subtitle;
 
+  /// A plain YouTube result, converted to a row. It carries no
+  /// `musicVideoType`, so it says nothing about whether the row is a picture:
+  /// `hasVideoPicture` falls back to the thumbnail's shape for it, which is
+  /// why the request below asks for the 16:9 poster the fallback looks for.
+  /// The video shelf (New music videos) marks its own rows explicitly rather
+  /// than relying on that.
   factory Song.fromVideo(Video video, {String? subtitle}) {
     return Song(
       id: video.id.value,
@@ -93,12 +99,13 @@ class Song {
     String? albumId,
     String? thumbnailUrl,
     String? localUri,
+    String? musicVideoType,
   }) {
     return Song(
       artistId: artistId,
       album: album ?? this.album,
       albumId: albumId ?? this.albumId,
-      musicVideoType: musicVideoType,
+      musicVideoType: musicVideoType ?? this.musicVideoType,
       localUri: localUri ?? this.localUri,
       source: source,
       quality: quality,

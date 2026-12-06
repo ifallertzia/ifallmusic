@@ -1,3 +1,33 @@
+# Sidify 2.15.0
+
+## The interface, redrawn from BitChord
+
+- **The welcome is BitChord's.** A full-bleed colour mesh — six palettes,
+  crossfading on a timer — under the app's wordmark, *Millions of songs,
+  stream on Sidify* in the display face, and **What should we call you?**
+  over one pill name field set in the heading's own weight. Next saves the
+  name, then the page becomes the welcome's second page: what the app does,
+  in three lines, and one **Start listening** capsule that crossfades into
+  the shell.
+- **Home** opens on the greeting row with the round avatar, and now carries
+  BitChord's **New music videos** shelf — real videos in 16:9 cards with a
+  play badge, which start in video mode.
+- **The player** is BitChord's now-playing. A video song opens with its
+  picture across the top at its own 16:9, the sleeve and an **Artwork mode**
+  switch below it; a corner sound switch lets the video's own track join the
+  audio (muted by default, the song's audio is what plays); the scrubber is
+  the hairline capsule — no thumb, thickens under a finger — in the player
+  and in fullscreen video.
+- **The software-update notice** is the iOS-style *Software Update* alert: a
+  narrow frosted card, the version line, a progress hairline while the APK
+  downloads, the release notes as plain prose, and stacked full-bleed
+  actions — Download now / Remind me later, Install now / Later, and Try
+  again when a download fails.
+- **The floating bar** picks tabs up on a horizontal drag as well as a tap,
+  the way BitChord's selection lens does.
+- **Nothing else moved.** Same package id, same release key, same library,
+  settings and downloads, so this installs straight over the previous build.
+
 # Sidify 2.14.0
 
 ## The old logo is back — and Movies points at SidStream

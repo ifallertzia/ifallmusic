@@ -209,6 +209,42 @@ class MusicVideoEngine extends ChangeNotifier {
 
   bool isAudioOnly(String videoId) => _audioOnly.contains(videoId);
 
+  /// The video's own sound, on the silent picture. It is off by default —
+  /// the song's audio is what plays, and the picture is a second, mute
+  /// player held to its clock. Turned on, the picture's track joins in at
+  /// [videoSoundVolume]; the audio player is left exactly as it was, so the
+  /// two can be balanced by ear rather than one silently taking over.
+  bool get videoSoundMuted => _videoSoundMuted;
+  double get videoSoundVolume => _videoSoundVolume;
+  bool _videoSoundMuted = true;
+  double _videoSoundVolume = 0.45;
+
+  void setVideoSoundMuted(bool muted) {
+    if (_videoSoundMuted == muted) return;
+    _videoSoundMuted = muted;
+    notifyListeners();
+    unawaited(_applyVideoVolume());
+  }
+
+  /// How loudly the picture's own track plays, when it is unmuted: 0…1.
+  void setVideoSoundVolume(double volume) {
+    final double next = volume.clamp(0.0, 1.0);
+    if ((next - _videoSoundVolume).abs() < 0.005) return;
+    _videoSoundVolume = next;
+    notifyListeners();
+    unawaited(_applyVideoVolume());
+  }
+
+  Future<void> _applyVideoVolume() async {
+    final VideoPlayerController? controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.setVolume(_videoSoundMuted ? 0 : _videoSoundVolume);
+    } catch (_) {
+      // The controller went away mid-call; the next load re-applies it.
+    }
+  }
+
   Future<void> _reload(String videoId) async {
     await _unload();
     if (_claims.isNotEmpty && _playback?.current?.id == videoId) {
@@ -281,7 +317,7 @@ class MusicVideoEngine extends ChangeNotifier {
         await controller.dispose();
         return;
       }
-      await controller.setVolume(0);
+      await controller.setVolume(_videoSoundMuted ? 0 : _videoSoundVolume);
       _aspect = stream.aspect;
       _heights = stream.heights;
       final Size size = controller.value.size;

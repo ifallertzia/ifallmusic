@@ -1,20 +1,33 @@
 import 'dart:async';
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../config/branding.dart';
 import '../../config/foss_build.dart';
+import '../../core/services/settings_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/sidify_theme.dart';
-import '../widgets/sidify_widgets.dart';
 
 /// Opens the in-app updater: it checks GitHub Releases, and when a newer build
-/// is published it offers **Update now** — which downloads the APK with a live
-/// percentage and then hands it to the Android installer.
+/// is published it offers **Download now** — which pulls the APK with a live
+/// progress hairline and then hands it to the Android installer.
 ///
 /// The APK it installs is signed with the same release key as always, so it
 /// lands over the current app with no conflict (see docs/RELEASE_SIGNING.md).
 bool updateDialogOpen = false;
+
+/// The alert's own metrics, the way iOS draws a system alert: a fixed narrow
+/// card, a 14pt corner and 44pt full-bleed action rows — the same numbers
+/// BitChord's software-update notice uses.
+const double _alertWidth = 272;
+const double _alertCorner = 14;
+const double _actionHeight = 44;
+
+/// How much of the card the release notes may fill before they scroll.
+const double _notesMaxHeight = 190;
 
 Future<void> showUpdateDialog(BuildContext context, {UpdateInfo? info}) async {
   if (!FossBuild.githubUpdaterEnabled) return;
@@ -24,6 +37,7 @@ Future<void> showUpdateDialog(BuildContext context, {UpdateInfo? info}) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.28),
       builder: (_) => _UpdateDialog(service: UpdateService(), initialInfo: info),
     );
   } finally {
@@ -121,7 +135,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _apkPath = path;
       setState(() => _progress = 1);
       await _install();
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _stage = _Stage.failed;
@@ -140,7 +154,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (mounted) setState(() => _stage = _Stage.ready);
     try {
       await widget.service.install(path);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _stage = _Stage.failed;
@@ -153,46 +167,123 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   @override
   Widget build(BuildContext context) {
     final SidifyTokens t = context.sidify;
-    // Restraint at huge system font scales: the dialog keeps its shape and the
-    // buttons stay inside it instead of pushing past the edge.
+    // Frost is the alert's material, but it is the app's own setting that
+    // turns it on — and a device that has asked for no animation is the one
+    // least able to afford a full-card backdrop blur, so there the card is a
+    // flat, solid pane instead.
+    final bool glass = context.watch<SettingsService>().liquidGlass &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    // Restraint at huge system font scales: the card keeps its shape and the
+    // action rows stay inside it instead of pushing past the edge.
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: t.raised,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: t.hairline, width: 0.75),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: t.isDark ? 0.5 : 0.18),
-                  blurRadius: 40,
-                  offset: const Offset(0, 18),
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _head(t),
-                  Flexible(
-                    // Nothing in the dialog can ever be taller than the screen:
-                    // long copy scrolls, it does not overflow.
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: _body(t),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: SizedBox(
+          width: _alertWidth,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_alertCorner),
+            child: BackdropFilter(
+              // The frost is the card: a blur of the page behind it and a
+              // quiet tint over that, the way iOS draws an alert.
+              filter: ImageFilter.blur(
+                sigmaX: glass ? 22 : 0,
+                sigmaY: glass ? 22 : 0,
+              ),
+              child: ColoredBox(
+                color: t.isDark
+                    ? const Color(0xFF1C1C1E).withValues(alpha: 0.86)
+                    : const Color(0xFFF7F7F9).withValues(alpha: 0.92),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 19, 16, 18),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              'Software Update',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 17,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                                color: t.text,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _bodyLine,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.3,
+                                color: t.text,
+                              ),
+                            ),
+                            if (_stage == _Stage.downloading ||
+                                _stage == _Stage.ready ||
+                                _stage == _Stage.failed)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: _progressRow(t),
+                              ),
+                            if (_stage == _Stage.failed && _error.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  _error,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.3,
+                                    color: t.danger,
+                                  ),
+                                ),
+                              ),
+                            if (_stage == _Stage.available && _notes.isNotEmpty)
+                              ...<Widget>[
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: _AlertRule(t: t),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      "WHAT'S NEW",
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.3,
+                                        color: t.text2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxHeight: _notesMaxHeight,
+                                  ),
+                                  child: SingleChildScrollView(
+                                    child: _ReleaseNotes(text: _notes, t: t),
+                                  ),
+                                ),
+                              ],
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  _actions(t),
-                ],
+                    ..._actions(t),
+                  ],
+                ),
               ),
             ),
           ),
@@ -201,233 +292,234 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     );
   }
 
-  Widget _head(SidifyTokens t) {
-    return Row(
-      children: <Widget>[
-        const SidifyLogoLockup(height: 34),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            _title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: SidifyText.title(t.text),
-          ),
-        ),
-      ],
-    );
+  /// The card's own line, one per stage — the same sentence BitChord's alert
+  /// says, with this app's name in it.
+  String get _bodyLine {
+    final String version = _info?.latestLabel ?? '';
+    final String app = SidifyBranding.appName;
+    switch (_stage) {
+      case _Stage.checking:
+        return 'Checking for updates…';
+      case _Stage.couldNotCheck:
+        return 'Could not reach the update server. Check the connection and '
+            'try again.';
+      case _Stage.upToDate:
+        return '$app ${_info?.currentVersion ?? SidifyBranding.versionLabel} '
+            'is the latest build.';
+      case _Stage.available:
+        return '$app $version is available to download.';
+      case _Stage.downloading:
+        return 'Downloading $app $version…';
+      case _Stage.ready:
+        return '$app $version is ready to install.';
+      case _Stage.failed:
+        return 'Couldn’t download $app $version.';
+    }
   }
 
-  String get _title => switch (_stage) {
-        _Stage.checking => 'Checking for updates',
-        _Stage.couldNotCheck => 'Could not check',
-        _Stage.upToDate => 'You are up to date',
-        _Stage.available || _Stage.downloading => 'New app available',
-        _Stage.ready => 'Ready to install',
-        _Stage.failed => 'Update not installed',
-      };
+  /// The release's own notes, kept as plain prose — headings, list markers and
+  /// bold marks are stripped, so a GitHub changelog reads as a paragraph in
+  /// the alert instead of raw Markdown.
+  String get _notes {
+    final String raw = _info?.notes ?? '';
+    if (raw.trim().isEmpty) return '';
+    return raw
+        .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
+        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'\*\*(.+?)\*\*'), r'$1')
+        .replaceAll(RegExp(r'\*(.+?)\*'), r'$1')
+        .replaceAll(RegExp(r'`(.+?)`'), r'$1')
+        .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '• ')
+        .replaceAll(RegExp(r'\[(.+?)\]\((.+?)\)'), r'$1')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+  }
 
-  Widget _body(SidifyTokens t) {
-    final UpdateInfo? info = _info;
-    final String size = info?.sizeLabel ?? '';
-    return switch (_stage) {
-      _Stage.checking => Row(
-        children: <Widget>[
-          SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2, color: t.text2),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Looking for a newer Sidify…',
-              style: TextStyle(fontSize: 13.5, height: 1.45, color: t.text2),
+  /// The download's progress, a thin fill across a hairline track — the same
+  /// weight as the alert's own rules, so it reads as part of the card rather
+  /// than a widget bolted onto it.
+  Widget _progressRow(SidifyTokens t) {
+    final bool downloading = _stage == _Stage.downloading;
+    final bool measured = _progress > 0;
+    return Column(
+      children: <Widget>[
+        if (downloading)
+          Text(
+            measured ? '${(_progress * 100).round()}%' : '…',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+              color: t.text2,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
-        ],
-      ),
-      _Stage.couldNotCheck => _copy(
-        t,
-        'The update check did not answer. You can always get the latest '
-        'Sidify app from '
-        '${SidifyBranding.websiteUrl.replaceAll('https://', '')}.',
-      ),
-      _Stage.upToDate => _copy(
-        t,
-        'Sidify ${info?.currentLabel ?? ''} is the latest build.',
-      ),
-      _Stage.available => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            'Sidify ${info?.latestLabel ?? ''}'
-            '${size.isNotEmpty ? ' · $size' : ''}',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: downloading ? (measured ? _progress : null) : 1,
+              minHeight: 4,
+              backgroundColor: t.text.withValues(alpha: 0.14),
               color: t.text,
             ),
           ),
-          const SizedBox(height: 6),
-          _copy(
-            t,
-            'It installs over this app — your library, settings and downloads '
-            'stay put.',
-          ),
-        ],
-      ),
-      _Stage.downloading => _downloadReadOut(t, size),
-      _Stage.ready => _copy(
-        t,
-        'The download is finished. Tap Install in the Android prompt that just '
-        'opened.',
-      ),
-      _Stage.failed => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          _copy(t, _error),
-          if (size.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            _copy(t, 'Update ${info!.latestLabel} · $size'),
-          ],
-        ],
-      ),
-    };
-  }
-
-  /// The live download read-out: the percentage counts up while the bar fills.
-  Widget _downloadReadOut(SidifyTokens t, String size) {
-    // No content-length means no honest fraction — spin instead of lying.
-    final bool measured = _progress > 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Text(
-              measured ? '${(_progress * 100).round()}%' : '…',
-              style: TextStyle(
-                fontSize: 26,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.6,
-                color: t.text,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Text(
-                  size.isNotEmpty ? 'of $size' : 'downloading',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: t.text2),
-                ),
-              ),
-            ),
-          ],
         ),
-        const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: LinearProgressIndicator(
-            value: measured ? _progress : null,
-            minHeight: 6,
-            backgroundColor: t.fill2,
-            color: t.text,
-          ),
-        ),
-        const SizedBox(height: 8),
-        _copy(t, 'Keep Sidify open — the installer starts by itself.'),
       ],
     );
   }
 
-  Widget _copy(SidifyTokens t, String text) {
-    return Text(
-      text,
-      style: TextStyle(fontSize: 13.5, height: 1.45, color: t.text2),
-    );
-  }
-
-  /// Two equal cells, each label scaled down rather than clipped: the buttons
-  /// can never leave the dialog, whatever the copy or the font scale.
-  Widget _actions(SidifyTokens t) {
-    final List<Widget> buttons = switch (_stage) {
-      _Stage.checking || _Stage.downloading => <Widget>[],
-      _Stage.couldNotCheck || _Stage.upToDate => <Widget>[
-          _button(t, label: 'Close', primary: true, onTap: _close),
-        ],
-      _Stage.available => <Widget>[
-          _button(t, label: 'Later', onTap: _close),
-          _button(
-            t,
-            label: 'Update now',
-            primary: true,
-            onTap: _updateNow,
-          ),
-        ],
-      _Stage.ready => <Widget>[
-          _button(t, label: 'Later', onTap: _close),
-          _button(t, label: 'Install', primary: true, onTap: _install),
-        ],
-      _Stage.failed => <Widget>[
-          _button(t, label: 'Later', onTap: _close),
-          _button(t, label: 'Try again', primary: true, onTap: _updateNow),
-        ],
-    };
-    if (buttons.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: Row(
-        children: <Widget>[
-          for (int i = 0; i < buttons.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(child: buttons[i]),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _button(
-    SidifyTokens t, {
-    required String label,
-    required VoidCallback onTap,
-    bool primary = false,
-  }) {
-    return Material(
-      color: primary ? t.primary : t.fill2,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
+  /// Full-bleed action rows with a hairline between them, the way an iOS alert
+  /// stacks its choices under the message: neither one is a trap, and only the
+  /// weight of the type says which is the default.
+  List<Widget> _actions(SidifyTokens t) {
+    Widget row(
+      String label,
+      VoidCallback onTap, {
+      bool emphasised = false,
+    }) {
+      return _AlertAction(
+        label: label,
+        emphasised: emphasised,
+        t: t,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          height: 44,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
-                color: primary ? t.onPrimary : t.text,
-              ),
-            ),
+      );
+    }
+
+    switch (_stage) {
+      case _Stage.checking:
+        return const <Widget>[];
+      case _Stage.couldNotCheck:
+        return <Widget>[
+          _AlertRule(t: t),
+          row('Try again', _check, emphasised: true),
+          _AlertRule(t: t),
+          row('Close', () => Navigator.of(context).pop()),
+        ];
+      case _Stage.upToDate:
+        return <Widget>[
+          _AlertRule(t: t),
+          row('OK', () => Navigator.of(context).pop()),
+        ];
+      case _Stage.available:
+        return <Widget>[
+          _AlertRule(t: t),
+          row('Download now', _updateNow, emphasised: true),
+          _AlertRule(t: t),
+          row('Remind me later', () => Navigator.of(context).pop()),
+        ];
+      case _Stage.downloading:
+        return <Widget>[
+          _AlertRule(t: t),
+          // Mid-download, backing out only closes the alert; the download
+          // keeps going and Settings re-opens this.
+          row('Hide', () => Navigator.of(context).pop()),
+        ];
+      case _Stage.ready:
+        return <Widget>[
+          _AlertRule(t: t),
+          row('Install now', _install, emphasised: true),
+          _AlertRule(t: t),
+          row('Later', () => Navigator.of(context).pop()),
+        ];
+      case _Stage.failed:
+        return <Widget>[
+          _AlertRule(t: t),
+          row('Try again', _updateNow, emphasised: true),
+          _AlertRule(t: t),
+          row('Remind me later', () => Navigator.of(context).pop()),
+        ];
+    }
+  }
+}
+
+/// A full-bleed action row. Tinted rather than filled: the two read as equals
+/// in weight and only the font differentiates the default action.
+class _AlertAction extends StatefulWidget {
+  const _AlertAction({
+    required this.label,
+    required this.emphasised,
+    required this.t,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool emphasised;
+  final SidifyTokens t;
+  final VoidCallback onTap;
+
+  @override
+  State<_AlertAction> createState() => _AlertActionState();
+}
+
+class _AlertActionState extends State<_AlertAction> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: Container(
+        height: _actionHeight,
+        alignment: Alignment.center,
+        color: _down
+            ? widget.t.text.withValues(alpha: 0.09)
+            : Colors.transparent,
+        child: Text(
+          widget.label,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight:
+                widget.emphasised ? FontWeight.w600 : FontWeight.w400,
+            color: widget.t.isDark
+                ? const Color(0xFF0A84FF)
+                : const Color(0xFF007AFF),
           ),
         ),
       ),
     );
   }
+}
 
-  void _close() => Navigator.of(context).pop();
+/// Hairline separator — a 1px rule reads as a bar at this scale.
+class _AlertRule extends StatelessWidget {
+  const _AlertRule({required this.t});
+
+  final SidifyTokens t;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 0.5,
+      color: t.text.withValues(alpha: 0.14),
+    );
+  }
+}
+
+/// The release notes as a small, quiet block: a paragraph in the alert's own
+/// voice, not a Markdown renderer.
+class _ReleaseNotes extends StatelessWidget {
+  const _ReleaseNotes({required this.text, required this.t});
+
+  final String text;
+  final SidifyTokens t;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      textAlign: TextAlign.start,
+      style: TextStyle(
+        fontSize: 12,
+        height: 1.45,
+        color: t.text.withValues(alpha: 0.78),
+      ),
+    );
+  }
 }

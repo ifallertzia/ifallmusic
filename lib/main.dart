@@ -716,16 +716,49 @@ class _SidifyAppState extends State<SidifyApp> with WidgetsBindingObserver {
 }
 
 /// Welcome gate: no name yet, no shell — just the welcome.
-class SidifyProfileGate extends StatelessWidget {
+///
+/// The welcome's second page carries the way in, so the gate keeps that page
+/// on screen for a beat after the name is saved and crossfades to the shell
+/// from there, rather than yanking the whole screen away mid-sentence.
+class SidifyProfileGate extends StatefulWidget {
   const SidifyProfileGate({super.key});
+
+  @override
+  State<SidifyProfileGate> createState() => _SidifyProfileGateState();
+}
+
+class _SidifyProfileGateState extends State<SidifyProfileGate> {
+  /// True from the moment the welcome's first page is done until the listener
+  /// presses Start listening, so the shell waits behind the welcome's second
+  /// page instead of replacing it.
+  bool _welcomeOpen = false;
+
+  Future<void> _nameSaved(String name) async {
+    await context.read<SettingsService>().setDisplayName(name);
+    if (mounted) setState(() => _welcomeOpen = true);
+  }
+
+  void _welcomeFinished() {
+    if (mounted) setState(() => _welcomeOpen = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final SettingsService settings = context.watch<SettingsService>();
-    if (settings.displayName.isEmpty) {
-      return WelcomePage(onComplete: settings.setDisplayName);
-    }
-    return const SidifyShell();
+    final bool welcome =
+        _welcomeOpen || settings.displayName.isEmpty;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 650),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: welcome
+          ? WelcomePage(
+              key: const ValueKey<String>('welcome'),
+              onNameSaved: _nameSaved,
+              onFinished: _welcomeFinished,
+            )
+          : const SidifyShell(key: ValueKey<String>('shell')),
+    );
   }
 }
 

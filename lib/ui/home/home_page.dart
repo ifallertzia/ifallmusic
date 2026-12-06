@@ -124,6 +124,24 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
+            // The shelf BitChord puts on its home: real music videos, in
+            // their own 16:9 cards. Tapping one starts it in video mode, so
+            // the picture is already playing when the player opens.
+            if (catalog.musicVideos.isNotEmpty)
+              ShelfSection(
+                title: 'New music videos',
+                subtitle: 'Official videos, playing as video',
+                children: <Widget>[
+                  for (int i = 0; i < catalog.musicVideos.length; i++)
+                    VideoCard(
+                      tracks: catalog.musicVideos,
+                      index: i,
+                      label: 'New music videos',
+                    ),
+                ],
+              )
+            else if (catalog.musicVideosLoading)
+              const _VideoSkeletonShelf(),
             if (recent.isNotEmpty)
               ShelfSection(
                 title: 'Recently played',
@@ -252,19 +270,23 @@ class _HomePageState extends State<HomePage> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const SidifyLogoLockup(height: 26),
-                    const SizedBox(width: 8),
+                    // A small round portrait in the corner, the way BitChord's
+                    // home opens: the avatar is the listener's initial on the
+                    // brand's ink, then the greeting sits beside it.
+                    _Avatar(name: firstName),
+                    const SizedBox(width: 10),
                     Text(
                       'Sidify',
                       style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
                         color: t.text2,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Text(
                   firstName.isEmpty ? _greeting : '$_greeting, $firstName',
                   maxLines: 1,
@@ -592,6 +614,77 @@ class _HomePageState extends State<HomePage> {
             const SidifySkeleton(height: 60, radius: 8),
             const SizedBox(height: 8),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+
+/// The one round portrait on Home: the listener's first initial, set in the
+/// display face on the brand's own red — a face for a library that has no
+/// account behind it, the way BitChord's home header has one.
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final SidifyTokens t = context.sidify;
+    final String trimmed = name.trim();
+    final String initial = trimmed.isEmpty
+        ? 'S'
+        : String.fromCharCode(trimmed.runes.first).toUpperCase();
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[t.playing, t.brand],
+        ),
+      ),
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 13,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+/// What the video shelf looks like while its first query is out: the same
+/// heading and the same 16:9 boxes, quiet and empty, so the feed never jumps
+/// when the videos land.
+class _VideoSkeletonShelf extends StatelessWidget {
+  const _VideoSkeletonShelf();
+
+  @override
+  Widget build(BuildContext context) {
+    final SidifyTokens t = context.sidify;
+    Widget box() => Container(
+          width: 260,
+          decoration: BoxDecoration(
+            color: t.fill,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const SizedBox(height: 260 * 9 / 16),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 36),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SectionHeader(title: 'New music videos'),
+          SongShelf(children: <Widget>[box(), box(), box()]),
         ],
       ),
     );

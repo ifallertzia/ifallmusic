@@ -157,6 +157,20 @@ class HomeCatalog extends ChangeNotifier {
   List<Song> trending = <Song>[];
   List<Song> recommended = <Song>[];
 
+  /// "New music videos" — the shelf BitChord puts on its home feed. These are
+  /// real music videos (not behind-the-lyrics audio tracks), so a card taps
+  /// straight into a playing picture and the player opens in video mode.
+  List<Song> musicVideos = <Song>[];
+  bool musicVideosLoading = false;
+
+  static const List<String> _musicVideoQueries = <String>[
+    'latest Hindi music videos 2026 official',
+    'new Bollywood video songs 2026',
+    'Punjabi new song video 2026 official',
+    'latest Hindi pop music video',
+    'new Tamil Telugu video songs 2026',
+  ];
+
   /// Release shelves are deliberately India-first; every card opens a song-only search.
   static const List<AlbumCard> newReleases = <AlbumCard>[
     AlbumCard(
@@ -295,6 +309,7 @@ class HomeCatalog extends ChangeNotifier {
     error = null;
     _lastLoad = DateTime.now();
     unawaited(_browseRails());
+    unawaited(_loadMusicVideos());
     notifyListeners();
 
     try {
@@ -329,6 +344,49 @@ class HomeCatalog extends ChangeNotifier {
       refreshing = false;
       notifyListeners();
     }
+  }
+
+  /// The music-video shelf, filled beside the song shelves so a slow video
+  /// query never holds up Home. Like BitChord's "recommended music videos"
+  /// shelf, the row a video chart returns is kept as it is — it is billed as a
+  /// video — but the player only ever treats a row as a picture when the row
+  /// says it is one, so a chart row without a type is stamped with the video
+  /// type the parser uses for official videos.
+  Future<void> _loadMusicVideos() async {
+    if (musicVideosLoading) return;
+    musicVideosLoading = true;
+    notifyListeners();
+    final List<Song> found = <Song>[];
+    final Set<String> seen = <String>{};
+    for (String query in _musicVideoQueries.take(3)) {
+      try {
+        final MusicSearchResult result = await _youtube.music.search(
+          query,
+          filter: YtMusicService.videosFilter,
+        );
+        for (final Song song in result.tracks) {
+          if (song.musicVideoType == 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE') {
+            continue;
+          }
+          if (!seen.add(song.id)) continue;
+          found.add(
+            (song.musicVideoType ?? '').isEmpty
+                ? song.copyWith(musicVideoType: 'MUSIC_VIDEO_TYPE_OMV')
+                : song,
+          );
+        }
+      } catch (_) {
+        // One query failing leaves the shelf with whatever the others found.
+      }
+      if (found.length >= 14) break;
+    }
+    if (_disposed) return;
+    musicVideos = found.take(14).toList();
+    musicVideosLoading = false;
+    // A shelf whose query found nothing is just not drawn: there is no error
+    // state for it, because a missing shelf is not a failure the listener
+    // needs to read about.
+    notifyListeners();
   }
 
   /// Fetches a few stations at a time to avoid firing twenty YouTube requests
