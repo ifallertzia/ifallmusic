@@ -72,6 +72,11 @@ void main() {
     final TestGesture gesture =
         await tester.startGesture(Offset(rect.left + 90, rect.center.dy));
     await tester.pumpAndSettle();
+    // A press alone is enough: the bar thickens under the finger, it does not
+    // wait for the slop a drag recognizer would have needed.
+    expect(heightOf(), 10);
+    await gesture.moveBy(const Offset(6, 0));
+    await tester.pumpAndSettle();
     expect(heightOf(), 10);
     await gesture.up();
     await tester.pumpAndSettle();

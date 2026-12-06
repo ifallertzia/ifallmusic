@@ -75,18 +75,18 @@ class _ThinSeekBarState extends State<ThinSeekBar> {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         final double width = box.maxWidth;
-        return GestureDetector(
+        // Raw pointers rather than a gesture recognizer: the bar has to
+        // thicken the moment a finger touches it — a recognizer only reports
+        // after the slop is crossed, and a press that never moves would leave
+        // the bar thin under the finger until it lifted.
+        return Listener(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (TapDownDetails d) {
-            _begin(d.localPosition.dx, width);
-            _end();
-          },
-          onHorizontalDragStart: (DragStartDetails d) =>
-              _begin(d.localPosition.dx, width),
-          onHorizontalDragUpdate: (DragUpdateDetails d) =>
-              _move(d.localPosition.dx, width),
-          onHorizontalDragEnd: (_) => _end(),
-          onHorizontalDragCancel: _end,
+          onPointerDown: (PointerDownEvent e) =>
+              _begin(e.localPosition.dx, width),
+          onPointerMove: (PointerMoveEvent e) =>
+              _move(e.localPosition.dx, width),
+          onPointerUp: (_) => _end(),
+          onPointerCancel: (_) => _end(),
           child: SizedBox(
             height: widget.touchHeight,
             width: width,

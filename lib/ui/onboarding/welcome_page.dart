@@ -47,7 +47,6 @@ class _WelcomePageState extends State<WelcomePage> {
   int _page = _pageName;
   bool _busy = false;
 
-
   @override
   void dispose() {
     _controller.dispose();
@@ -189,75 +188,90 @@ class _NamePageState extends State<_NamePage> {
     // With the keyboard up there is room for the header or the title, not
     // both — the header is the one that says where you are.
     final bool keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 40;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // The wordmark folds away while the keyboard is up, and the title
-          // follows with it: the field and the Next capsule are what a thumb
-          // is doing there.
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            alignment: Alignment.topLeft,
-            child: keyboardUp
-                ? const SizedBox(width: double.infinity)
-                : const Padding(
-                    padding: EdgeInsets.only(top: 40),
-                    child: _Wordmark(height: 30),
+    // The page is laid out to the screen when it fits and scrolls when it
+    // does not — a short window, or a keyboard that took half the screen and
+    // a system font scale that nearly ate the rest. The spacer keeps the
+    // field and Next at the foot on the phones where there is room.
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: IntrinsicHeight(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                  // The wordmark folds away while the keyboard is up, and the title
+                  // follows with it: the field and the Next capsule are what a thumb
+                  // is doing there.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    alignment: Alignment.topLeft,
+                    child: keyboardUp
+                        ? const SizedBox(width: double.infinity)
+                        : const Padding(
+                            padding: EdgeInsets.only(top: 40),
+                            child: _Wordmark(height: 30),
+                          ),
                   ),
-          ),
-          const SizedBox(height: 24),
-          // The title folds away with the header while the keyboard is up:
-          // what a thumb is doing there is the field and the Next capsule.
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            alignment: Alignment.topLeft,
-            child: keyboardUp
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: _Title(
-                      'Millions of songs,\nstream on ${SidifyBranding.appName}',
+                  const SizedBox(height: 24),
+                  // The title folds away with the header while the keyboard is up:
+                  // what a thumb is doing there is the field and the Next capsule.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    alignment: Alignment.topLeft,
+                    child: keyboardUp
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: _Title(
+                              'Millions of songs,\nstream on ${SidifyBranding.appName}',
+                            ),
+                          ),
+                  ),
+                  const Spacer(),
+                  const Text(
+                    'What should we call you?',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xC7FFFFFF),
                     ),
                   ),
-          ),
-          const Spacer(),
-          const Text(
-            'What should we call you?',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-              color: Color(0xC7FFFFFF),
+                  const SizedBox(height: 12),
+                  _NameField(
+                    controller: widget.controller,
+                    focus: widget.focus,
+                    busy: widget.busy,
+                    onDone: widget.onNext,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Friends see this when you Listen Together. You can change it '
+                    'later in Settings.',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.35,
+                      color: Color(0x8CFFFFFF),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  _PillButton(
+                    label: 'Next',
+                    primary: true,
+                    busy: widget.busy,
+                    onTap: widget.onNext,
+                  ),
+                  const SizedBox(height: 16),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          _NameField(
-            controller: widget.controller,
-            focus: widget.focus,
-            busy: widget.busy,
-            onDone: widget.onNext,
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Friends see this when you Listen Together. You can change it '
-            'later in Settings.',
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.35,
-              color: Color(0x8CFFFFFF),
-            ),
-          ),
-          const SizedBox(height: 28),
-          _PillButton(
-            label: 'Next',
-            primary: true,
-            busy: widget.busy,
-            onTap: widget.onNext,
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -279,53 +293,66 @@ class _WelcomeDonePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String who = name.isEmpty ? 'there' : name.split(' ').first;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SizedBox(height: 40),
-          const _Wordmark(height: 30),
-          const SizedBox(height: 24),
-          _Title('Welcome, $who'),
-          const SizedBox(height: 14),
-          const Text(
-            'Every song YouTube Music has, a player of your own, and rooms '
-            'where friends hear the same track at the same moment.',
-            style: TextStyle(
-              fontSize: 17,
-              height: 1.4,
-              color: Color(0xB8FFFFFF),
+    // Same bargain as the name page: the screen when it fits, a scroll when
+    // it does not.
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: IntrinsicHeight(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                  const SizedBox(height: 40),
+                  const _Wordmark(height: 30),
+                  const SizedBox(height: 24),
+                  _Title('Welcome, $who'),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Every song YouTube Music has, a player of your own, and rooms '
+                    'where friends hear the same track at the same moment.',
+                    style: TextStyle(
+                      fontSize: 17,
+                      height: 1.4,
+                      color: Color(0xB8FFFFFF),
+                    ),
+                  ),
+                  const Spacer(),
+                  const _WelcomeFeature(
+                    icon: Icons.play_circle_fill_rounded,
+                    title: 'Stream anything',
+                    subtitle: 'Search and play from all of YouTube Music',
+                  ),
+                  const SizedBox(height: 14),
+                  const _WelcomeFeature(
+                    icon: Icons.favorite_rounded,
+                    title: 'Keep your library',
+                    subtitle: 'Liked songs, playlists, downloads and Replay',
+                  ),
+                  const SizedBox(height: 14),
+                  const _WelcomeFeature(
+                    icon: Icons.people_alt_rounded,
+                    title: 'Listen together',
+                    subtitle: 'Share a room code and play in step',
+                  ),
+                  const SizedBox(height: 30),
+                  _PillButton(
+                    label: 'Start listening',
+                    primary: true,
+                    busy: busy,
+                    onTap: onDone,
+                  ),
+                  const SizedBox(height: 16),
+                  ],
+                ),
+              ),
             ),
           ),
-          const Spacer(),
-          const _WelcomeFeature(
-            icon: Icons.play_circle_fill_rounded,
-            title: 'Stream anything',
-            subtitle: 'Search and play from all of YouTube Music',
-          ),
-          const SizedBox(height: 14),
-          const _WelcomeFeature(
-            icon: Icons.favorite_rounded,
-            title: 'Keep your library',
-            subtitle: 'Liked songs, playlists, downloads and Replay',
-          ),
-          const SizedBox(height: 14),
-          const _WelcomeFeature(
-            icon: Icons.people_alt_rounded,
-            title: 'Listen together',
-            subtitle: 'Share a room code and play in step',
-          ),
-          const SizedBox(height: 30),
-          _PillButton(
-            label: 'Start listening',
-            primary: true,
-            busy: busy,
-            onTap: onDone,
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
+        );
+      },
     );
   }
 }
