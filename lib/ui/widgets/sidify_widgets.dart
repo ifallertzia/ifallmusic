@@ -1357,6 +1357,147 @@ class SongCard extends StatelessWidget {
   }
 }
 
+/// A music video's card: the video's own 16:9 poster with the play badge in
+/// the corner — the shape the New music videos shelf uses, so a video is
+/// recognisable as one before it is played.
+class VideoCard extends StatelessWidget {
+  const VideoCard({
+    super.key,
+    required this.tracks,
+    required this.index,
+    required this.label,
+    this.width = 260,
+  });
+
+  final List<Song> tracks;
+  final int index;
+  final String label;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final Song t = tracks[index];
+    final PlaybackService playback = context.watch<PlaybackService>();
+    final bool isCurrent = playback.current?.id == t.id;
+    final SidifyTokens tok = context.sidify;
+    return GestureDetector(
+      onTap: () => playback.playQueue(tracks, startIndex: index),
+      onLongPress: () => showSongMenu(context, t),
+      child: SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Stack(
+              children: <Widget>[
+                Artwork(
+                  url: t.thumbnailUrl,
+                  width: width,
+                  height: width * 9 / 16,
+                  radius: 12,
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.28),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.4),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Icon(
+                      isCurrent && playback.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                if (isCurrent)
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          PlayingBars(
+                            paused: !playback.isPlaying,
+                            size: 9,
+                            color: tok.playing,
+                          ),
+                          const SizedBox(width: 5),
+                          const Text(
+                            'VIDEO',
+                            style: TextStyle(
+                              fontSize: 9,
+                              height: 1,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: isCurrent ? tok.playing : tok.text,
+              ),
+            ),
+            Text(
+              t.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: tok.text2),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class AlbumCardWidget extends StatelessWidget {
   const AlbumCardWidget({super.key, required this.album, required this.onTap});
 

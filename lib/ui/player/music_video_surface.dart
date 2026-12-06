@@ -146,20 +146,26 @@ class VideoLoadingBackdrop extends StatelessWidget {
   }
 }
 
-/// The two glass boxes in a music video's top-right corner: the quality
-/// box — what is on screen, or Auto — and the fullscreen button beside
-/// it. BitChord's `VideoCornerControls`, drawn the same way.
+/// The corner boxes over a music video: the picture mode's sound switch —
+/// a speaker that mutes the video and leaves the audio alone, so the video
+/// can play silently in Artwork mode — and the quality box, and the
+/// fullscreen button. BitChord's `VideoCornerControls`, drawn the same way.
 class MusicVideoCornerControls extends StatelessWidget {
   const MusicVideoCornerControls({
     super.key,
     required this.videoId,
     required this.fullscreen,
     required this.onToggleFullscreen,
+    this.showSoundSwitch = true,
   });
 
   final String videoId;
   final bool fullscreen;
   final VoidCallback onToggleFullscreen;
+
+  /// Whether the corner carries the video sound switch. Off where the sound
+  /// belongs to the picture alone (a fullscreen viewer).
+  final bool showSoundSwitch;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +173,32 @@ class MusicVideoCornerControls extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        if (showSoundSwitch)
+          ListenableBuilder(
+            listenable: engine,
+            builder: (BuildContext context, Widget? _) {
+              final bool muted = engine.videoSoundMuted;
+              return GestureDetector(
+                onTap: () => engine.setVideoSoundMuted(!muted),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.38),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    muted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                    size: 17,
+                    color: Colors.white,
+                  ),
+                ),
+              );
+            },
+          ),
         ListenableBuilder(
           listenable: engine,
           builder: (BuildContext context, Widget? _) {

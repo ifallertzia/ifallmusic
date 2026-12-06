@@ -171,9 +171,15 @@ class _SidStreamPageState extends State<SidStreamPage> {
       ),
       body: Column(
         children: <Widget>[
+          // The app's own button: the page is a recommendation for another
+          // app, so its header is theirs, not a screen of ours.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+            child: _ComingFromHeader(t: t),
+          ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.only(top: 4, bottom: 28),
+              padding: const EdgeInsets.only(top: 0, bottom: 28),
               physics: const BouncingScrollPhysics(),
               children: <Widget>[
                 Padding(
@@ -466,4 +472,59 @@ class _SidStreamPageState extends State<SidStreamPage> {
 
   static String _mb(int bytes) =>
       '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+
+/// The small header card the welcome button lands on: a red tile with a play
+/// mark, the other app's name and one line on what it is — drawn in this
+/// app's own tokens so the hand-off still looks like one app talking to
+/// another, not a page from somewhere else.
+class _ComingFromHeader extends StatelessWidget {
+  const _ComingFromHeader({required this.t});
+
+  final SidifyTokens t;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: t.brand,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            Icons.play_arrow_rounded,
+            color: Colors.white,
+            size: 28,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                SidStream.appName,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: t.text,
+                ),
+              ),
+              Text(
+                'Movies and TV shows, in their own app',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: t.text2),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

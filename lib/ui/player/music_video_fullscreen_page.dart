@@ -9,6 +9,7 @@ import '../../core/services/playback_service.dart';
 import '../../core/utils/format.dart';
 import '../rooms/room_transport.dart';
 import 'music_video_surface.dart';
+import 'thin_seek_bar.dart';
 
 /// A music video across the whole screen, sideways: the picture
 /// letterboxed in black with the system bars away. A tap brings the
@@ -147,6 +148,10 @@ class _MusicVideoFullscreenPageState extends State<MusicVideoFullscreenPage> {
                               MusicVideoCornerControls(
                                 videoId: song.id,
                                 fullscreen: true,
+                                // Fullscreen is the picture alone: the sound
+                                // switch belongs to the player, where the two
+                                // tracks can be balanced.
+                                showSoundSwitch: false,
                                 onToggleFullscreen: () =>
                                     Navigator.of(context).pop(),
                               ),
@@ -231,31 +236,26 @@ class _MusicVideoFullscreenPageState extends State<MusicVideoFullscreenPage> {
                 color: Colors.white.withValues(alpha: 0.7),
               ),
             ),
+            const SizedBox(width: 10),
+            // The same hairline scrubber as the player: a video deserves the
+            // same bar under it that the music does.
             Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 2,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 6),
-                  overlayShape:
-                      const RoundSliderOverlayShape(overlayRadius: 12),
-                  activeTrackColor: Colors.white,
-                  inactiveTrackColor: Colors.white.withValues(alpha: 0.3),
-                  thumbColor: Colors.white,
-                ),
-                child: Slider(
-                  value: value,
-                  onChanged: (double v) {
-                    _restartIdleTimer();
-                    if (dur.inMilliseconds > 0) {
-                      playback.seekTo(Duration(
-                        milliseconds: (dur.inMilliseconds * v).round(),
-                      ));
-                    }
-                  },
-                ),
+              child: ThinSeekBar(
+                value: value,
+                touchHeight: 26,
+                idleHeight: 3,
+                activeHeight: 7,
+                onChanged: (double v) {
+                  _restartIdleTimer();
+                  if (dur.inMilliseconds > 0) {
+                    playback.seekTo(Duration(
+                      milliseconds: (dur.inMilliseconds * v).round(),
+                    ));
+                  }
+                },
               ),
             ),
+            const SizedBox(width: 10),
             Text(
               Fmt.clock(dur),
               style: TextStyle(

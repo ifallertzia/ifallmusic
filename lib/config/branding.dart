@@ -62,10 +62,10 @@ class SidifyBranding {
 
   /// Kept in step with pubspec.yaml by `scripts/sync_version.sh`, which CI runs
   /// on every version bump. Do not edit these three by hand.
-  static const String versionLabel = '2.14.0';
-  static const String buildLabel = '72';
+  static const String versionLabel = '2.15.0';
+  static const String buildLabel = '73';
   static const String tagline = 'Stream beyond limits';
-  static const String userAgent = 'Sidify/2.14.0 (Flutter)';
+  static const String userAgent = 'Sidify/2.15.0 (Flutter)';
 
   /// `versionLabel (build buildLabel)` — the string that tells releases apart.
   /// The build number is what Android compares when deciding whether an APK is

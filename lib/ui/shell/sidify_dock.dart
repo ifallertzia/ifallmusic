@@ -8,7 +8,6 @@ import '../../core/services/listen_together_service.dart';
 import '../../core/services/playback_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/sidify_theme.dart';
-import '../player/full_player_page.dart';
 import '../player/music_video_surface.dart';
 import '../rooms/room_transport.dart';
 import '../widgets/sidify_widgets.dart';
@@ -54,6 +53,10 @@ class SidifyRouteObserver extends NavigatorObserver {
   /// Routes the dock must never draw on: the full music player, the
   /// fullscreen music-video player, and the SidStream page — whose download
   /// button is pinned to the bottom of the screen, where the dock would sit.
+  ///
+  /// The dock is painted above the navigator, so a route that covers the app
+  /// has to take it away; the player's own downward drag shows the app
+  /// underneath, and the dock comes back the moment the player is gone.
   static bool _coversDock(Route<dynamic> route) {
     if (route is! PageRoute<dynamic>) return false;
     final String name = route.settings.name ?? '';
@@ -301,15 +304,7 @@ class SidifyDock extends StatelessWidget {
                                   final NavigatorState? nav =
                                       navigatorKey.currentState;
                                   if (nav == null) return;
-                                  nav.push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => const FullPlayerPage(),
-                                      settings: const RouteSettings(
-                                        name: SidifyRoutes.fullPlayer,
-                                      ),
-                                      fullscreenDialog: true,
-                                    ),
-                                  );
+                                  nav.push(fullPlayerRoute());
                                 },
                               ),
                             ),
@@ -695,6 +690,18 @@ class _TabPill extends StatelessWidget {
         (SidifyTab.library, 'Library', Icons.library_music_rounded),
       ];
 
+  /// Moves selection the way a horizontal drag across the pill does: each tab
+  /// boundary the finger crosses picks that tab up. Nothing changes until a
+  /// boundary is actually crossed, so a small drag is not a selection.
+  void _dragSelect(double dx, double width) {
+    if (fold > 0.2 || width <= 0) return;
+    final int count = _tabs.length;
+    final int index =
+        ((dx / width) * count).floor().clamp(0, count - 1);
+    if (index == shell.tab.index) return;
+    shell.select(_tabs[index].$1);
+  }
+
   /// The selected destination: a soft translucent pane, a shade brighter
   /// along the top so it reads as glass resting on glass. Legible for the icon
   /// and the label on top of it, and quiet enough that the unselected cells
@@ -732,18 +739,27 @@ class _TabPill extends StatelessWidget {
     final double sideW = math.max(inner / count * (1 - fold), 0.0);
     final double homeW = inner - sideW * (count - 1);
 
-    return GlassBox(
-      bar: true,
-      radius: 999,
-      sheen: sheen,
-      padding: const EdgeInsets.symmetric(horizontal: _glassPad, vertical: _glassPad),
-      child: SizedBox(
-        height: _cell,
-        child: Row(
-          children: <Widget>[
-            for (int i = 0; i < count; i++)
-              _cellWidget(t, i, i == 0 ? homeW : sideW),
-          ],
+    return GestureDetector(
+      // Horizontal drags across the bar pick tabs up as the finger crosses
+      // them, the way BitChord's lifted selection lens does. Taps still land
+      // on their own cells underneath.
+      // Cells sit inside the glass padding, so the drag is measured against
+      // the pill's inner width.
+      onHorizontalDragUpdate: (DragUpdateDetails d) =>
+          _dragSelect(d.localPosition.dx - _glassPad, width - _glassPad * 2),
+      child: GlassBox(
+        bar: true,
+        radius: 999,
+        sheen: sheen,
+        padding: const EdgeInsets.symmetric(horizontal: _glassPad, vertical: _glassPad),
+        child: SizedBox(
+          height: _cell,
+          child: Row(
+            children: <Widget>[
+              for (int i = 0; i < count; i++)
+                _cellWidget(t, i, i == 0 ? homeW : sideW),
+            ],
+          ),
         ),
       ),
     );

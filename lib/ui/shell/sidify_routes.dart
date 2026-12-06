@@ -24,14 +24,27 @@ abstract final class SidifyRoutes {
   static const String movies = 'sidify/movies';
 }
 
-void openFullPlayer(BuildContext context) {
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => const FullPlayerPage(),
-      settings: const RouteSettings(name: SidifyRoutes.fullPlayer),
-      fullscreenDialog: true,
-    ),
+/// The one route for the full player: a sheet *over* the app rather than a
+/// page in front of it.
+///
+/// It has to be non-opaque. BitChord's player is dragged down onto the app —
+/// what the finger reveals on the way down is the homepage it was opened
+/// from, not black — and a route that paints the shell out behind it can
+/// only ever reveal nothing. The slide is the player's own (`_dismiss`), so
+/// the route itself arrives with no transition of its own.
+Route<void> fullPlayerRoute() {
+  return PageRouteBuilder<void>(
+    opaque: false,
+    barrierColor: null,
+    settings: const RouteSettings(name: SidifyRoutes.fullPlayer),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, __, ___) => const FullPlayerPage(),
   );
+}
+
+void openFullPlayer(BuildContext context) {
+  Navigator.of(context).push(fullPlayerRoute());
 }
 
 void openAlbum(BuildContext context, AlbumCard album, {bool musicOnly = false}) {
