@@ -1,5 +1,25 @@
 # Sidify 2.15.0
 
+## The update check works on mobile data again
+
+- **No more "Could not check".** The old check asked GitHub's API and nothing
+  else — and on Indian mobile data a whole carrier's phones share one IP and
+  spend the API's small hourly budget long before Settings is opened. A
+  refusal there was read as "the server did not answer", which was never
+  true. The check now reads the release's own download links first, which
+  spend no API budget at all, and only asks the API for the release notes.
+- **When something does go wrong, it says which.** A spent GitHub budget is
+  named as exactly that — not blamed on the connection — and a missing APK
+  is reported as a broken release. Every failure state carries a **Download
+  in browser** action that opens the release page, where the APK sits behind
+  no API.
+- **A dropped download no longer starts over.** The APK is fetched into a
+  partial file and resumed with an HTTP range, a stall gives up after 45
+  seconds instead of hanging, and a retry after backing out of the installer
+  reuses the file already on disk. A download is pinned to the release it
+  came from, so a partial from one version can never be stitched onto
+  another.
+
 ## The interface, redrawn from BitChord
 
 - **The welcome is BitChord's.** A full-bleed colour mesh — six palettes,
